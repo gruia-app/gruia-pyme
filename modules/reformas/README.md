@@ -1,6 +1,5 @@
-# Modulo ObraControl — Reformas e instaladores
+# ObraControl (Reformas e instaladores)
 
-Presupuestos pendientes, avisos a los 3 dias y control de horas extra por obra.
+Presupuestos con estado «Pendiente de llamar» y mensajes de WhatsApp listos para revisar.
 
-- Guia y demo en vivo: https://gruia.app/
-- Quieres tenerlo adaptado en 24 h por 1 EUR con garantia de 50 EUR? https://agenda.gruia.app/robertosimplificando/gruia-demo?sector=Reformas+e+instaladores&caso=Presupuestos+de+reforma+sin+llamada+a+los+3+dias+y+partes+de+obra+con+horas+extra&utm_source=gruia-pyme&utm_medium=module-reformas
+- [Guía del sector en gruia.app](https://gruia.app/)

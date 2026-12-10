@@ -1,15 +1,19 @@
 {
   "slug": "asesoria-fiscal",
-  "title": "TrimestreAlDia",
-  "sector": "Asesoria fiscal y gestoria",
+  "title": "TrimestreAlDía",
+  "sector": "Asesoría fiscal y gestoría",
   "landing_url": "https://gruia.app/",
-  "tagline": "Seguimiento de documentacion del Modelo 303, devolucion de fotos borrosas y exportacion CSV.",
+  "tagline": "Seguimiento del modelo 303 con el estado «Foto ilegible» y un mensaje para pedir otra foto.",
   "statuses": [
     "pendiente_cliente",
     "foto_ilegible",
     "revisado",
     "exportado"
   ],
+  "status_labels": {
+    "pendiente_cliente": "Pendiente del cliente",
+    "foto_ilegible": "Foto ilegible"
+  },
   "fields": [
     {
       "key": "cliente",
@@ -18,7 +22,7 @@
     },
     {
       "key": "telefono",
-      "label": "Telefono WhatsApp",
+      "label": "Teléfono de WhatsApp",
       "required": false
     },
     {
@@ -37,7 +41,7 @@
       "required": false
     }
   ],
-  "whatsapp_template": "Hola {cliente}, en {empresa} nos falta revisar {concepto} para cerrar el trimestre. Nos puedes enviar la factura legible hoy?",
+  "whatsapp_template": "Hola {cliente}, en {empresa} nos falta revisar {concepto} para cerrar el trimestre. ¿Nos puedes enviar la factura legible hoy?",
   "demo_items": [
     {
       "title": "Taller Hermanos Ruiz SL · 4T",
@@ -47,18 +51,18 @@
       "status": "foto_ilegible",
       "data": {
         "cliente": "Taller Hermanos Ruiz SL",
-        "concepto": "Modelo 303 4T"
+        "concepto": "modelo 303 4T"
       }
     },
     {
-      "title": "Consultoria Norte Autonoma",
-      "subtitle": "Documentacion completa · Lista para exportar CSV",
+      "title": "Consultoría Norte Autónoma",
+      "subtitle": "Documentación completa · Lista para exportar CSV",
       "contact": "34622667788",
       "amount_eur": 890,
       "status": "revisado",
       "data": {
-        "cliente": "Consultoria Norte",
-        "concepto": "Modelo 303 + 130"
+        "cliente": "Consultoría Norte",
+        "concepto": "modelo 303 + 130"
       }
     }
   ]

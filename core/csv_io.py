@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 
+CSV_EXPORT_ENCODING = "utf-8-sig"
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -17,7 +18,7 @@ def sanitize_csv_cell(value: object) -> str:
 
 
 def export_items_csv(items: list[dict], fields: list[str] | None = None) -> str:
-    """Serializa registros a CSV UTF-8 con todas las celdas saneadas."""
+    """Serializa registros a texto CSV con todas las celdas saneadas."""
     columns = fields or ["id", "module_slug", "title", "subtitle", "contact", "amount_eur", "status", "created_at"]
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")

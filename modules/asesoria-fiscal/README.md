@@ -1,6 +1,5 @@
-# Modulo TrimestreAlDia — Asesoria fiscal y gestoria
+# TrimestreAlDía (Asesoría fiscal y gestoría)
 
-Seguimiento de documentacion del Modelo 303, devolucion de fotos borrosas y exportacion CSV.
+Seguimiento del modelo 303 con el estado «Foto ilegible» y un mensaje para pedir otra foto.
 
-- Guia y demo en vivo: https://gruia.app/
-- Quieres tenerlo adaptado en 24 h por 1 EUR con garantia de 50 EUR? https://agenda.gruia.app/robertosimplificando/gruia-demo?sector=Asesoria+fiscal+y+gestoria&caso=Reclamar+facturas+y+fotos+borrosas+del+Modelo+303+y+exportar+CSV+limpio&utm_source=gruia-pyme&utm_medium=module-asesoria-fiscal
+- [Guía del sector en gruia.app](https://gruia.app/)

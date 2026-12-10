@@ -18,7 +18,7 @@ def _agenda_help_url(mod: dict) -> str:
     params = urllib.parse.urlencode(
         {
             "sector": mod.get("sector", ""),
-            "caso": f"Adaptar {mod.get('title', 'app')} a mi empresa en 24h",
+            "caso": f"Adaptar {mod.get('title', 'app')} a mi empresa",
             "utm_source": "gruia-pyme",
             "utm_medium": "app-banner",
             "utm_campaign": mod.get("slug", "general"),
@@ -102,7 +102,7 @@ def render_login_page(error: str = "") -> str:
       <form method="post" action="/login">
         <label for="email">Correo</label>
         <input id="email" name="email" type="email" required autocomplete="email">
-        <label for="password">Contrasena</label>
+        <label for="password">Contraseña</label>
         <input id="password" name="password" type="password" required autocomplete="current-password">
         <div style="margin-top:16px;"><button class="btn btn-primary" type="submit">Entrar</button></div>
       </form>
@@ -124,7 +124,11 @@ def render_workspace_page(
     """Renderiza el espacio operativo completo del modulo activo con HTML escapado."""
     slug = active_mod["slug"]
     statuses = active_mod.get("statuses") or ["pendiente", "cerrado"]
+    status_labels = active_mod.get("status_labels") or {}
     metrics = module_metrics(items, statuses)
+
+    def status_label(status: str) -> str:
+        return status_labels.get(status, status.replace("_", " ").capitalize())
 
     tabs_html = "".join(
         f'<a class="tab {"active" if m_slug == slug else ""}" href="/?m={_esc(m_slug)}">{_esc(m["title"])}</a>'
@@ -142,7 +146,7 @@ def render_workspace_page(
         )
         wa_link = build_whatsapp_link(phone, wa_text) if phone else ""
         status_options = "".join(
-            f'<option value="{_esc(st)}" {"selected" if st == item["status"] else ""}>{_esc(st)}</option>'
+            f'<option value="{_esc(st)}" {"selected" if st == item["status"] else ""}>{_esc(status_label(st))}</option>'
             for st in statuses
         )
         wa_btn = (
@@ -157,7 +161,7 @@ def render_workspace_page(
                 <div style="font-weight:700;">{_esc(item["title"])}</div>
                 <div style="color:var(--muted);font-size:0.9rem;">{_esc(item["subtitle"])}</div>
                 <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <span class="badge">{_esc(item["status"])}</span>
+                  <span class="badge">{_esc(status_label(item["status"]))}</span>
                   <span style="font-size:0.85rem;color:var(--muted);">{_esc(f"{float(item.get('amount_eur') or 0):.2f} EUR")}</span>
                 </div>
               </div>
@@ -174,7 +178,7 @@ def render_workspace_page(
             """
         )
 
-    items_block = "".join(items_html_parts) or '<p style="color:var(--muted);">Aun no hay registros. Anade el primero a la izquierda.</p>'
+    items_block = "".join(items_html_parts) or '<p style="color:var(--muted);">Aún no hay registros. Añade el primero en el formulario.</p>'
     flash_html = f'<div class="flash" role="status">{_esc(flash)}</div>' if flash else ""
     audit_html = "".join(
         f'<li><code>{_esc(a["created_at"])}</code> · {_esc(a["actor"])} · {_esc(a["action"])} ({_esc(a["entity_type"])} #{_esc(a["entity_id"])})</li>'
@@ -189,11 +193,11 @@ def render_workspace_page(
         <section class="help-banner" aria-label="Soporte opcional">
           <div>
             <strong>Base abierta gruia-pyme (MIT)</strong>
-            <div style="color:var(--muted);font-size:0.9rem;">Funcionando en tu ordenador. Si prefieres tenerlo conectado con tu software y listo para todo tu equipo en 24 h por 1 EUR:</div>
+            <div style="color:var(--muted);font-size:0.9rem;">Consulta la guía de tu sector o pide ayuda para adaptar el módulo a tu empresa.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a class="btn btn-sm" href="{_esc(landing_url)}" target="_blank" rel="noopener noreferrer">Ver guia del sector</a>
-            <a class="btn btn-primary btn-sm" href="{_esc(agenda_url)}" target="_blank" rel="noopener noreferrer">Adaptar en 24 h por 1 EUR</a>
+            <a class="btn btn-sm" href="{_esc(landing_url)}" target="_blank" rel="noopener noreferrer">Ver guía del sector</a>
+            <a class="btn btn-primary btn-sm" href="{_esc(agenda_url)}" target="_blank" rel="noopener noreferrer">Pedir ayuda</a>
           </div>
         </section>
         """
@@ -210,7 +214,7 @@ def render_workspace_page(
   <header class="topbar">
     <div class="wrap top-inner">
       <div class="brand">{_esc(cfg.company_name)} · <span>gruia-pyme</span></div>
-      <nav class="tabs" aria-label="Modulos">{tabs_html}</nav>
+      <nav class="tabs" aria-label="Módulos">{tabs_html}</nav>
     </div>
   </header>
   <main class="wrap">
@@ -225,14 +229,14 @@ def render_workspace_page(
     </section>
     <div class="layout">
       <section class="card" aria-labelledby="alta-h">
-        <h2 id="alta-h" style="margin-top:0;font-size:1.05rem;">Anadir registro</h2>
+        <h2 id="alta-h" style="margin-top:0;font-size:1.05rem;">Añadir registro</h2>
         <form method="post" action="/items/create">
           <input type="hidden" name="module" value="{_esc(slug)}">
           <label for="f-title">Concepto o tarea</label>
           <input id="f-title" name="title" required placeholder="Ej. Presupuesto cocina C/ Mayor">
           <label for="f-cliente">Cliente o paciente</label>
-          <input id="f-cliente" name="cliente" placeholder="Ej. Laura Gomez">
-          <label for="f-contact">Telefono WhatsApp (opcional)</label>
+          <input id="f-cliente" name="cliente" placeholder="Ej. Laura Gómez">
+          <label for="f-contact">Teléfono de WhatsApp (opcional)</label>
           <input id="f-contact" name="contact" placeholder="Ej. 600112233">
           <label for="f-amount">Importe estimado (EUR)</label>
           <input id="f-amount" name="amount_eur" type="number" step="0.01" value="0">
