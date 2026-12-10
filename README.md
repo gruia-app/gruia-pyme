@@ -1,10 +1,10 @@
 # gruia-pyme (MIT)
 
-Cimientos open-source solidos para que cualquier empresa pequena o mediana instale herramientas operativas en su propio ordenador en minutos, usando **Claude**, **Grok**, **Codex** o un solo comando, **sin suscripciones ni dependencias externas**.
+Herramientas de código abierto para pequeñas y medianas empresas. Funcionan en tu ordenador, sin suscripciones ni dependencias externas.
 
 - **Licencia 100% libre (MIT)**: úsalo, adáptalo y consérvalo para siempre en tu empresa.
-- **Datos en tu ordenador**: base de datos SQLite en un solo fichero (`data/gruia_pyme.db`), copias automáticas en un clic (`backups/`), exportación limpia a Excel/CSV protegida contra fórmulas maliciosas y registro de auditoría.
-- **Sin riesgo ni envíos por su cuenta**: prepara mensajes listos para revisar en WhatsApp o correo antes de enviar nada.
+- **Datos en tu ordenador**: base de datos SQLite en un solo fichero (`data/gruia_pyme.db`), copia de seguridad con un clic (`backups/`), exportación limpia a Excel/CSV protegida contra fórmulas maliciosas y registro de auditoría.
+- **Borradores de WhatsApp.** Revisa el mensaje antes de enviarlo.
 
 ## Opción 1: Pide a tu Claude o Grok que te lo instale ahora
 
@@ -30,13 +30,10 @@ Abre en tu navegador: `http://127.0.0.1:8787/`
 
 | Sector | App incluida | Qué resuelve desde el día 1 | Guía y demo en gruia.app |
 | --- | --- | --- | --- |
-| Reformas e instaladores | **ObraControl** | Presupuestos sin llamada tras 3 días, partes de obra y horas extra | [IA para empresas de reformas](https://gruia.app/) |
-| Clínica dental y estética | **SillónLibre** | Lista de espera ante anulaciones, bloqueo de solapes y recordatorio 24 h | [IA para clínicas dentales](https://gruia.app/) |
-| Asesoría fiscal y gestoría | **TrimestreAlDía** | Reclamar tickets del Modelo 303, devolver fotos borrosas y exportar CSV | [IA para asesorías fiscales](https://gruia.app/) |
+| Reformas e instaladores | **ObraControl** | Estado «Pendiente de llamar» y mensaje preparado | [IA para empresas de reformas](https://gruia.app/) |
+| Clínica dental y estética | **SillónLibre** | Lista de huecos y lista de espera | [IA para clínicas dentales](https://gruia.app/) |
+| Asesoría fiscal y gestoría | **TrimestreAlDía** | Estado «Foto ilegible» y mensaje para pedir otra foto | [IA para asesorías fiscales](https://gruia.app/) |
 
-## Opción 3: ¿Prefieres no pelearte con código y tener tu tarea funcionando en 24 h por 1 €?
+## Ayuda con la instalación
 
-Si prefieres que adaptemos esta base (o una versión web privada lista para todo tu equipo) exactamente a tus archivos, con garantía por escrito de 24 horas y 50 € por tu tiempo si incumplimos plazo:
-
-- [Reserva 10 minutos con Roberto en agenda.gruia.app](https://agenda.gruia.app/robertosimplificando/gruia-demo?utm_source=gruia-pyme&utm_medium=readme&utm_campaign=oss)
-- [Ver la oferta completa de 1 € en 24 h en gruia.app](https://gruia.app/)
+[Reserva 10 minutos con Roberto](https://agenda.gruia.app/robertosimplificando/gruia-demo?utm_source=gruia-pyme&utm_medium=readme&utm_campaign=oss) si necesitas ayuda con la instalación.

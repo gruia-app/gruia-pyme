@@ -11,7 +11,7 @@ import urllib.parse
 from core.audit import list_audit, record_audit
 from core.auth import authenticate_user, sign_session_token, verify_session_token
 from core.config import AppConfig, load_config
-from core.csv_io import export_items_csv
+from core.csv_io import CSV_EXPORT_ENCODING, export_items_csv
 from core.db import apply_migrations, connect_db, create_sqlite_backup, verify_sqlite_integrity
 from core.outbox import list_outbox
 from core.registry import create_item, list_items, load_modules, seed_demo_data, update_item_status
@@ -165,7 +165,7 @@ def make_handler(app: GruiaPymeApp):
                 parts = path.strip("/").split("/")
                 if len(parts) == 4 and parts[2] in app.modules:
                     slug = parts[2]
-                    raw = export_items_csv(list_items(app.conn, slug)).encode("utf-8")
+                    raw = export_items_csv(list_items(app.conn, slug)).encode(CSV_EXPORT_ENCODING)
                     self.send_response(200)
                     self._send_security_headers()
                     self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -183,7 +183,7 @@ def make_handler(app: GruiaPymeApp):
                 data = self._parse_json_or_form()
                 user = authenticate_user(app.conn, str(data.get("email") or ""), str(data.get("password") or ""))
                 if not user:
-                    self._send_html(401, render_login_page("Correo o contrasena incorrectos."))
+                    self._send_html(401, render_login_page("Correo o contraseña incorrectos."))
                     return
                 token = sign_session_token(user["id"], user["email"], user["role"], app.cfg.session_secret)
                 self._redirect("/", f"{SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/")
@@ -198,7 +198,8 @@ def make_handler(app: GruiaPymeApp):
                 data = self._parse_json_or_form()
                 slug = str(data.get("module") or "").strip().lower()
                 if slug not in app.modules:
-                    self._redirect("/?msg=Modulo+no+valido")
+                    message = urllib.parse.urlencode({"msg": "Módulo no válido"})
+                    self._redirect(f"/?{message}")
                     return
                 try:
                     amount = float(data.get("amount_eur") or 0)

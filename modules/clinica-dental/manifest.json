@@ -1,9 +1,9 @@
 {
   "slug": "clinica-dental",
-  "title": "SillonLibre",
-  "sector": "Clinica dental y estetica",
+  "title": "SillónLibre",
+  "sector": "Clínica dental y estética",
   "landing_url": "https://gruia.app/",
-  "tagline": "Lista de espera ordenada ante anulaciones de ultima hora y recordatorio 24 h.",
+  "tagline": "Lista de huecos y lista de espera para cubrir anulaciones.",
   "statuses": [
     "pendiente_confirmar",
     "hueco_libre",
@@ -11,6 +11,11 @@
     "cubierto",
     "atendido"
   ],
+  "status_labels": {
+    "pendiente_confirmar": "Pendiente de confirmar",
+    "hueco_libre": "Hueco libre",
+    "ofrecido_espera": "Ofrecido a la lista de espera"
+  },
   "fields": [
     {
       "key": "cliente",
@@ -19,7 +24,7 @@
     },
     {
       "key": "telefono",
-      "label": "Telefono WhatsApp",
+      "label": "Teléfono de WhatsApp",
       "required": false
     },
     {
@@ -38,28 +43,28 @@
       "required": false
     }
   ],
-  "whatsapp_template": "Hola {cliente}, desde {empresa} se acaba de liberar un hueco para {concepto}. Quieres que te lo reservemos?",
+  "whatsapp_template": "Hola {cliente}, desde {empresa} se acaba de liberar un hueco para {concepto}. ¿Quieres que te lo reservemos?",
   "demo_items": [
     {
-      "title": "Limpieza + revision anual (Gabinete 1)",
-      "subtitle": "Paciente M.G. · Hueco manana 11:30 por anulacion",
+      "title": "Limpieza + revisión anual (Gabinete 1)",
+      "subtitle": "Paciente M.G. · Hueco mañana 11:30 por anulación",
       "contact": "34611223344",
       "amount_eur": 85,
       "status": "hueco_libre",
       "data": {
         "cliente": "Paciente M.G.",
-        "concepto": "Limpieza + revision"
+        "concepto": "Limpieza + revisión"
       }
     },
     {
-      "title": "Ortodoncia revision mensual",
-      "subtitle": "Paciente L.R. · Pendiente confirmar 24 h",
+      "title": "Ortodoncia revisión mensual",
+      "subtitle": "Paciente L.R. · Pendiente de confirmar",
       "contact": "34611556677",
       "amount_eur": 120,
       "status": "pendiente_confirmar",
       "data": {
         "cliente": "Paciente L.R.",
-        "concepto": "Revision ortodoncia"
+        "concepto": "Revisión ortodoncia"
       }
     }
   ]

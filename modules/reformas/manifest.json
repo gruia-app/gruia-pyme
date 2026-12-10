@@ -3,7 +3,7 @@
   "title": "ObraControl",
   "sector": "Reformas e instaladores",
   "landing_url": "https://gruia.app/",
-  "tagline": "Presupuestos pendientes, avisos a los 3 dias y control de horas extra por obra.",
+  "tagline": "Presupuestos con estado «Pendiente de llamar» y mensajes de WhatsApp listos para revisar.",
   "statuses": [
     "enviado",
     "pendiente_llamar",
@@ -11,6 +11,10 @@
     "en_obra",
     "cerrado"
   ],
+  "status_labels": {
+    "pendiente_llamar": "Pendiente de llamar",
+    "en_obra": "En obra"
+  },
   "fields": [
     {
       "key": "cliente",
@@ -19,7 +23,7 @@
     },
     {
       "key": "telefono",
-      "label": "Telefono WhatsApp",
+      "label": "Teléfono de WhatsApp",
       "required": false
     },
     {
@@ -38,16 +42,16 @@
       "required": false
     }
   ],
-  "whatsapp_template": "Hola {cliente}, te escribimos de {empresa} para revisar el presupuesto de {concepto}. Te viene bien comentarlo 2 minutos hoy?",
+  "whatsapp_template": "Hola {cliente}, te escribimos de {empresa} para revisar el presupuesto de {concepto}. ¿Te viene bien comentarlo durante dos minutos hoy?",
   "demo_items": [
     {
-      "title": "Reforma integral cocina C/ Alcala",
-      "subtitle": "Carlos Mendez · Presupuesto enviado hace 3 dias",
+      "title": "Reforma integral cocina C/ Alcalá",
+      "subtitle": "Carlos Méndez · Presupuesto enviado hace 3 días",
       "contact": "34600112233",
       "amount_eur": 18400,
       "status": "pendiente_llamar",
       "data": {
-        "cliente": "Carlos Mendez",
+        "cliente": "Carlos Méndez",
         "concepto": "Reforma integral cocina"
       }
     },

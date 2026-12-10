@@ -62,5 +62,5 @@ def load_config(base_dir: Path | None = None, env_overrides: dict[str, str] | No
         auth_mode=auth_mode,
         company_name=env.get("GRUIA_COMPANY_NAME", "Mi Empresa").strip() or "Mi Empresa",
         session_secret=env.get("GRUIA_SESSION_SECRET", "gruia-pyme-local-secret").strip() or "gruia-pyme-local-secret",
-        show_help_banner=env.get("GRUIA_SHOW_HELP_BANNER", "1").strip() != "0",
+        show_help_banner=env.get("GRUIA_SHOW_HELP_BANNER", "0").strip() != "0",
     )

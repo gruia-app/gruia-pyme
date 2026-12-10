@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from codecs import BOM_UTF8
 import json
 import os
 from pathlib import Path
@@ -37,6 +38,7 @@ class GruiaPymeFoundationTests(unittest.TestCase):
                 "GRUIA_HOST": "127.0.0.1",
                 "GRUIA_PORT": "0",
                 "GRUIA_AUTH_MODE": "local",
+                "GRUIA_SHOW_HELP_BANNER": "0",
                 "GRUIA_COMPANY_NAME": "Reformas Prueba SL",
                 "GRUIA_SESSION_SECRET": "test-secret-key-only-unit",
             },
@@ -157,7 +159,7 @@ class GruiaPymeFoundationTests(unittest.TestCase):
                 data=json.dumps(
                     {
                         "title": "<script>alert(1)</script>Limpieza urgente",
-                        "subtitle": "Paciente test",
+                        "subtitle": "Revisión periódica",
                         "contact": "600123123",
                         "amount_eur": 95,
                     }
@@ -172,10 +174,17 @@ class GruiaPymeFoundationTests(unittest.TestCase):
                 page = resp.read().decode("utf-8")
                 self.assertNotIn("<script>alert(1)</script>", page)
                 self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;Limpieza urgente", page)
-                self.assertIn("https://agenda.gruia.app/robertosimplificando/gruia-demo", page)
+                self.assertIn("Añadir registro", page)
+                self.assertIn('<span class="badge">Hueco libre</span>', page)
+                self.assertIn('<option value="hueco_libre" selected>Hueco libre</option>', page)
+                self.assertNotIn('aria-label="Soporte opcional"', page)
 
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/modules/clinica-dental/export.csv", timeout=5) as resp:
-                self.assertIn("module_slug", resp.read().decode("utf-8"))
+                raw_csv = resp.read()
+                self.assertTrue(raw_csv.startswith(BOM_UTF8))
+                csv_text = raw_csv.decode("utf-8-sig")
+                self.assertIn("module_slug", csv_text)
+                self.assertIn("Revisión periódica", csv_text)
         finally:
             server.shutdown()
             server.server_close()

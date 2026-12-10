@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 from core.config import load_config
-from core.csv_io import export_items_csv
+from core.csv_io import CSV_EXPORT_ENCODING, export_items_csv
 from core.db import apply_migrations, connect_db, create_sqlite_backup, verify_sqlite_integrity
 from core.registry import list_items, load_modules, scaffold_module, seed_demo_data
 from core.server import start_server
@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         conn = connect_db(cfg.db_path)
         items = list_items(conn, args.module)
         conn.close()
-        Path(args.out).write_text(export_items_csv(items), encoding="utf-8")
+        Path(args.out).write_text(export_items_csv(items), encoding=CSV_EXPORT_ENCODING)
         print(json.dumps({"ok": True, "rows": len(items), "out": args.out}))
         return 0
     if args.cmd == "serve":
