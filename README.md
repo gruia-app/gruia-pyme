@@ -26,6 +26,22 @@ En Windows PowerShell también puedes ejecutar: `./scripts/install.ps1` y luego 
 
 Abre en tu navegador: `http://127.0.0.1:8787/`
 
+### Modo de acceso con contraseña
+
+Si activas `GRUIA_AUTH_MODE=login`, configura un secreto de sesión propio antes de arrancar.
+
+Genera un valor aleatorio en tu ordenador:
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Guarda el valor generado como `GRUIA_SESSION_SECRET` en tu fichero `.env` local o en el entorno del proceso.
+No compartas el secreto ni lo subas al repositorio.
+Con Docker Compose puedes usar las mismas variables.
+El modo `login` no arranca si falta el secreto, está vacío o coincide con un valor público de ejemplo.
+El modo `local` no requiere este ajuste.
+
 ## Módulos incluidos por sector
 
 | Sector | App incluida | Qué resuelve desde el día 1 | Guía y demo en gruia.app |
