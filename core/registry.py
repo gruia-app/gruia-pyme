@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 import re
 import sqlite3
 
 from core.audit import record_audit
 from core.db import utc_now_iso
-from core.outbox import build_whatsapp_link, enqueue_draft
+from core.insaidr_bridge import (
+    PULSO_SLUG, contact_key, is_demo, is_opted_out,
+    suppressed_contacts, validate_rgpd_fields, validate_rgpd_record,
+)
+from core.outbox import build_professional_draft, build_whatsapp_link, enqueue_draft
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 
@@ -47,6 +52,9 @@ def seed_demo_data(conn: sqlite3.Connection, modules: dict[str, dict]) -> int:
                 status = str(item.get("status") or default_status)
                 if status not in statuses:
                     status = default_status
+                payload = dict(item.get("data") or {})
+                if slug == PULSO_SLUG:
+                    payload["demo"] = True
                 conn.execute(
                     """
                     INSERT INTO module_items
@@ -60,7 +68,7 @@ def seed_demo_data(conn: sqlite3.Connection, modules: dict[str, dict]) -> int:
                         str(item.get("contact") or "")[:120],
                         float(item.get("amount_eur") or 0),
                         status,
-                        json.dumps(item.get("data") or {}, ensure_ascii=False),
+                        json.dumps(payload, ensure_ascii=False),
                         now,
                         now,
                     ),
@@ -126,7 +134,29 @@ def create_item(
     chosen_status = status if status in statuses else statuses[0]
     slug = module["slug"]
     now = utc_now_iso()
-    payload = data or {}
+    payload = dict(data or {})
+    if slug == PULSO_SLUG:
+        for field in module.get("fields", []):
+            key = field["key"]
+            if not field.get("required") or key == "telefono":
+                continue
+            if not isinstance(payload.get(key), str) or not payload[key].strip():
+                raise ValueError(f"Campo obligatorio: {field['label']}")
+        valid, reason = validate_rgpd_fields({"contact": contact, "data": payload})
+        if not valid:
+            raise ValueError(reason)
+        if len(contact.strip()) > 120:
+            raise ValueError("Contacto demasiado largo")
+        if not math.isfinite(amount_eur) or amount_eur < 0:
+            raise ValueError("Valor estimado no válido")
+        if not isinstance(payload.get("opt_out", False), bool):
+            raise ValueError("La baja debe ser un booleano")
+        if payload.get("opt_out"):
+            chosen_status = "descartado"
+        if chosen_status == "descartado":
+            payload["opt_out"] = True
+        elif contact_key(contact) in suppressed_contacts(list_items(conn, slug)):
+            raise ValueError("Este contacto tiene una baja registrada")
 
     with conn:
         cur = conn.execute(
@@ -158,7 +188,16 @@ def create_item(
         detail={"title": clean_title, "status": chosen_status},
     )
 
-    if contact.strip() and module.get("whatsapp_template"):
+    item = get_item(conn, slug, item_id)
+    if slug == PULSO_SLUG:
+        valid, _ = validate_rgpd_record(item)
+        if valid:
+            channel, msg, url = build_professional_draft(item, company_name, module.get("whatsapp_template") or "")
+            enqueue_draft(
+                conn, module_slug=slug, item_id=item_id, channel=channel,
+                recipient=contact.strip(), body_text=msg, draft_url=url,
+            )
+    elif contact.strip() and module.get("whatsapp_template"):
         cliente = str(payload.get("cliente") or subtitle.strip() or "equipo")
         msg = str(module["whatsapp_template"]).format(
             cliente=cliente,
@@ -175,7 +214,7 @@ def create_item(
             draft_url=build_whatsapp_link(contact.strip(), msg),
         )
 
-    return get_item(conn, slug, item_id)
+    return item
 
 
 def update_item_status(
@@ -194,11 +233,28 @@ def update_item_status(
     existing = get_item(conn, slug, item_id)
     if not existing:
         return None
+    if slug == PULSO_SLUG and new_status != "descartado":
+        if is_opted_out(existing) or contact_key(existing["contact"]) in suppressed_contacts(list_items(conn, slug)):
+            raise ValueError("Este contacto tiene una baja registrada")
+        if is_demo(existing):
+            raise ValueError("Los ejemplos no pueden cambiar a estado operativo")
+        valid, reason = validate_rgpd_fields(existing)
+        if not valid:
+            raise ValueError(reason)
     with conn:
-        conn.execute(
-            "UPDATE module_items SET status = ?, updated_at = ? WHERE module_slug = ? AND id = ?;",
-            (new_status, utc_now_iso(), slug, item_id),
-        )
+        # Una baja es permanente: los cambios concurrentes no pueden reabrirla.
+        if slug == PULSO_SLUG and new_status != "descartado":
+            cur = conn.execute(
+                "UPDATE module_items SET status = ?, updated_at = ? WHERE module_slug = ? AND id = ? AND status != 'descartado';",
+                (new_status, utc_now_iso(), slug, item_id),
+            )
+            if cur.rowcount != 1:
+                raise ValueError("Este contacto tiene una baja registrada")
+        else:
+            conn.execute(
+                "UPDATE module_items SET status = ?, updated_at = ? WHERE module_slug = ? AND id = ?;",
+                (new_status, utc_now_iso(), slug, item_id),
+            )
     record_audit(
         conn,
         actor=actor,

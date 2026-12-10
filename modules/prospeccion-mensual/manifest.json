@@ -1,0 +1,113 @@
+{
+  "slug": "prospeccion-mensual",
+  "title": "PulsoMensual",
+  "sector": "Prospeccion B2B mensual (puente INSAIDR)",
+  "landing_url": "https://gruia.app/pulso-mensual",
+  "tagline": "Un lote mensual de 30-50 cuentas B2B, 1 mensaje humano por cuenta y exportacion con revision obligatoria a INSAIDR.",
+  "statuses": [
+    "en_lote",
+    "borrador_listo",
+    "aprobado_insaidr",
+    "respondido",
+    "reunion",
+    "descartado"
+  ],
+  "fields": [
+    {
+      "key": "cliente",
+      "label": "Contacto profesional",
+      "required": true
+    },
+    {
+      "key": "empresa",
+      "label": "Empresa",
+      "required": true
+    },
+    {
+      "key": "telefono",
+      "label": "Email corporativo o telefono profesional",
+      "required": true
+    },
+    {
+      "key": "concepto",
+      "label": "Angulo del mensaje",
+      "required": true
+    },
+    {
+      "key": "mes_lote",
+      "label": "Mes del lote (YYYY-MM)",
+      "required": true
+    },
+    {
+      "key": "origen_dato",
+      "label": "Fuente legitima del dato (web corporativa, feria, referido...)",
+      "required": true
+    },
+    {
+      "key": "base_legal",
+      "label": "Base legal RGPD",
+      "required": true
+    },
+    {
+      "key": "importe_eur",
+      "label": "Valor estimado oportunidad (EUR)",
+      "required": false
+    },
+    {
+      "key": "notas",
+      "label": "Notas / baja RGPD",
+      "required": false
+    }
+  ],
+  "whatsapp_template": "Hola {cliente}, te escribo desde {empresa} sobre {concepto}. Si te encaja, lo vemos 10 minutos esta semana.",
+  "demo_items": [
+    {
+      "title": "Auditoria comercial B2B - Industrias Norte SL (ejemplo)",
+      "subtitle": "Laura Gomez · Directora Operaciones · Lote 2026-12",
+      "contact": "contacto-ejemplo@industrias-norte.invalid",
+      "amount_eur": 3200,
+      "status": "aprobado_insaidr",
+      "data": {
+        "cliente": "Laura Gomez",
+        "empresa": "Industrias Norte SL (ejemplo)",
+        "concepto": "seguimiento de presupuestos industriales sin CRM complejo",
+        "mes_lote": "2026-12",
+        "origen_dato": "Web corporativa /aviso-legal y pagina de contacto publica",
+        "base_legal": "interes_legitimo_b2b_art_19_lopdgdd",
+        "opt_out": false
+      }
+    },
+    {
+      "title": "Automatizacion cierres - Asesoria Levante SLP (ejemplo)",
+      "subtitle": "Javier Ruiz · Socio · Lote 2026-12",
+      "contact": "contacto-ejemplo@asesoria-levante.invalid",
+      "amount_eur": 2400,
+      "status": "borrador_listo",
+      "data": {
+        "cliente": "Javier Ruiz",
+        "empresa": "Asesoria Levante SLP (ejemplo)",
+        "concepto": "recogida trimestral de facturas sin perseguir clientes",
+        "mes_lote": "2026-12",
+        "origen_dato": "Directorio publico colegial y web corporativa",
+        "base_legal": "interes_legitimo_b2b_art_19_lopdgdd",
+        "opt_out": false
+      }
+    },
+    {
+      "title": "Propuesta colaboracion - Estudio Ebro SL (ejemplo)",
+      "subtitle": "Marta Soler · Direccion · Lote 2026-12",
+      "contact": "contacto-ejemplo@estudio-ebro.invalid",
+      "amount_eur": 1800,
+      "status": "en_lote",
+      "data": {
+        "cliente": "Marta Soler",
+        "empresa": "Estudio Ebro SL (ejemplo)",
+        "concepto": "prospeccion mensual ligera para consultoras",
+        "mes_lote": "2026-12",
+        "origen_dato": "Tarjeta profesional entregada en evento sectorial",
+        "base_legal": "relacion_precontractual",
+        "opt_out": false
+      }
+    }
+  ]
+}
