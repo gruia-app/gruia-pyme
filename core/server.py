@@ -13,6 +13,7 @@ from core.auth import authenticate_user, sign_session_token, verify_session_toke
 from core.config import AppConfig, load_config
 from core.csv_io import export_items_csv
 from core.db import apply_migrations, connect_db, create_sqlite_backup, verify_sqlite_integrity
+from core.insaidr_bridge import build_insaidr_monthly_batch
 from core.outbox import list_outbox
 from core.registry import create_item, list_items, load_modules, seed_demo_data, update_item_status
 from core.ui import render_login_page, render_workspace_page
@@ -173,6 +174,24 @@ def make_handler(app: GruiaPymeApp):
                     self.send_header("Content-Length", str(len(raw)))
                     self.end_headers()
                     self.wfile.write(raw)
+                    return
+
+            if path == "/api/modules/prospeccion-mensual/insaidr-batch":
+                slug = "prospeccion-mensual"
+                if slug in app.modules:
+                    month = (qs.get("month") or [""])[0].strip() or None
+                    include_drafts = (qs.get("include_drafts") or ["0"])[0].strip().lower() in {"1", "true", "yes"}
+                    try:
+                        batch = build_insaidr_monthly_batch(
+                            list_items(app.conn, slug),
+                            company_name=app.cfg.company_name,
+                            month=month,
+                            include_drafts=include_drafts,
+                            template=str(app.modules[slug].get("whatsapp_template") or ""),
+                        )
+                        self._send_json(200, batch)
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)})
                     return
 
             self._send_json(404, {"error": "not_found"})
