@@ -26,7 +26,7 @@
     {
       "key": "telefono",
       "label": "Email corporativo o telefono profesional",
-      "required": false
+      "required": true
     },
     {
       "key": "concepto",
@@ -36,7 +36,7 @@
     {
       "key": "mes_lote",
       "label": "Mes del lote (YYYY-MM)",
-      "required": false
+      "required": true
     },
     {
       "key": "origen_dato",
@@ -46,7 +46,7 @@
     {
       "key": "base_legal",
       "label": "Base legal RGPD",
-      "required": false
+      "required": true
     },
     {
       "key": "importe_eur",
@@ -59,7 +59,7 @@
       "required": false
     }
   ],
-  "whatsapp_template": "Hola {cliente}, te escribo desde {empresa} sobre {concepto}. Si te encaja, lo vemos 10 minutos esta semana; si no, dime y no te vuelvo a escribir.",
+  "whatsapp_template": "Hola {cliente}, te escribo desde {empresa} sobre {concepto}. Si te encaja, lo vemos 10 minutos esta semana.",
   "demo_items": [
     {
       "title": "Auditoria comercial B2B - Industrias Norte SL (ejemplo)",

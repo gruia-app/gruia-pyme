@@ -4,17 +4,21 @@ Modulo local de `gruia-pyme` pensado para consultores, comerciales B2B y agencia
 
 ## Flujo en 4 pasos
 
-1. Cargar el lote del mes (`en_lote`) con datos de contacto profesional y su fuente legitima (`origen_dato`).
+1. Cargar el lote del mes (`en_lote`) con el mes, los datos de contacto profesional, la fuente legitima y una base legal explicita.
 2. Preparar un mensaje humano por cuenta (`borrador_listo`) y revisarlo uno a uno (`aprobado_insaidr`).
 3. Exportar el lote idempotente para `insaidr-v3` (siempre con `requires_human_approval: true` y `auto_send: false`):
    ```bash
    python3 cli.py export-insaidr --month 2026-12 --out lote-2026-12.json
    ```
-   O via API local:
+   Usa también «Exportar lote INSAIDR» en la interfaz. O usa la API local:
    ```
    GET /api/modules/prospeccion-mensual/insaidr-batch?month=2026-12
    ```
 4. Registrar respuestas (`respondido`), reuniones (`reunion`) o bajas (`descartado` / `opt_out: true`).
+
+El módulo conserva cada baja para todos los meses del mismo contacto. No permite volver a dar de alta ese contacto.
+Los registros de demostración no aparecen en los lotes INSAIDR ni en el CSV operativo.
+Los borradores abren el cliente de correo o WhatsApp según el contacto. El usuario decide si envía el mensaje.
 
 ## Cumplimiento RGPD y condiciones de terceros
 

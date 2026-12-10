@@ -13,7 +13,7 @@ from core.auth import authenticate_user, sign_session_token, verify_session_toke
 from core.config import AppConfig, load_config
 from core.csv_io import export_items_csv
 from core.db import apply_migrations, connect_db, create_sqlite_backup, verify_sqlite_integrity
-from core.insaidr_bridge import build_insaidr_monthly_batch
+from core.insaidr_bridge import PULSO_SLUG, build_insaidr_monthly_batch, is_demo
 from core.outbox import list_outbox
 from core.registry import create_item, list_items, load_modules, seed_demo_data, update_item_status
 from core.ui import render_login_page, render_workspace_page
@@ -166,7 +166,10 @@ def make_handler(app: GruiaPymeApp):
                 parts = path.strip("/").split("/")
                 if len(parts) == 4 and parts[2] in app.modules:
                     slug = parts[2]
-                    raw = export_items_csv(list_items(app.conn, slug)).encode("utf-8")
+                    items = list_items(app.conn, slug)
+                    if slug == PULSO_SLUG:
+                        items = [item for item in items if not is_demo(item)]
+                    raw = export_items_csv(items).encode("utf-8")
                     self.send_response(200)
                     self._send_security_headers()
                     self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -219,22 +222,32 @@ def make_handler(app: GruiaPymeApp):
                 if slug not in app.modules:
                     self._redirect("/?msg=Modulo+no+valido")
                     return
+                module = app.modules[slug]
+                if slug == PULSO_SLUG:
+                    payload = {
+                        field["key"]: str(data.get(field["key"]) or "").strip()
+                        for field in module.get("fields", [])
+                        if field["key"] not in {"telefono", "importe_eur"}
+                    }
+                else:
+                    payload = {"cliente": str(data.get("cliente") or "").strip(), "notas": str(data.get("notas") or "").strip()}
                 try:
                     amount = float(data.get("amount_eur") or 0)
-                except ValueError:
-                    amount = 0.0
-                create_item(
-                    app.conn,
-                    module=app.modules[slug],
-                    company_name=app.cfg.company_name,
-                    title=str(data.get("title") or ""),
-                    subtitle=f"{str(data.get('cliente') or '').strip()} · {str(data.get('notas') or '').strip()}".strip(" ·"),
-                    contact=str(data.get("contact") or ""),
-                    amount_eur=amount,
-                    data={"cliente": str(data.get("cliente") or "").strip(), "notas": str(data.get("notas") or "").strip()},
-                    actor=actor,
-                )
-                self._redirect(f"/?m={urllib.parse.quote(slug)}&msg=Registro+guardado+en+local")
+                    create_item(
+                        app.conn,
+                        module=module,
+                        company_name=app.cfg.company_name,
+                        title=str(data.get("title") or ""),
+                        subtitle=f"{str(data.get('cliente') or '').strip()} · {str(data.get('notas') or '').strip()}".strip(" ·"),
+                        contact=str(data.get("contact") or ""),
+                        amount_eur=amount,
+                        data=payload,
+                        actor=actor,
+                    )
+                    message = "Registro guardado en local"
+                except ValueError as exc:
+                    message = str(exc)
+                self._redirect("/?" + urllib.parse.urlencode({"m": slug, "msg": message}))
                 return
 
             if path == "/items/status":
@@ -243,14 +256,18 @@ def make_handler(app: GruiaPymeApp):
                 if slug not in app.modules:
                     self._redirect("/")
                     return
-                update_item_status(
-                    app.conn,
-                    module=app.modules[slug],
-                    item_id=int(data.get("item_id") or 0),
-                    new_status=str(data.get("status") or ""),
-                    actor=actor,
-                )
-                self._redirect(f"/?m={urllib.parse.quote(slug)}&msg=Estado+actualizado")
+                try:
+                    update_item_status(
+                        app.conn,
+                        module=app.modules[slug],
+                        item_id=int(data.get("item_id") or 0),
+                        new_status=str(data.get("status") or ""),
+                        actor=actor,
+                    )
+                    message = "Estado actualizado"
+                except ValueError as exc:
+                    message = str(exc)
+                self._redirect("/?" + urllib.parse.urlencode({"m": slug, "msg": message}))
                 return
 
             if path == "/backup":

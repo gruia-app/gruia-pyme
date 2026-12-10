@@ -6,7 +6,11 @@ import html
 import urllib.parse
 
 from core.config import AppConfig
-from core.outbox import build_whatsapp_link
+from core.insaidr_bridge import (
+    ALLOWED_LEGAL_BASES, PULSO_SLUG, contact_key, is_demo, is_opted_out,
+    suppressed_contacts, validate_rgpd_record,
+)
+from core.outbox import build_professional_draft, build_whatsapp_link
 from core.registry import module_metrics
 
 
@@ -112,6 +116,28 @@ def render_login_page(error: str = "") -> str:
 </html>"""
 
 
+def _pulso_form_fields(module: dict) -> str:
+    fields = []
+    for field in module["fields"]:
+        key = field["key"]
+        if key in {"importe_eur", "notas"}:
+            continue
+        name = "contact" if key == "telefono" else key
+        required = " required" if field["required"] else ""
+        label = f'<label for="f-{_esc(name)}">{_esc(field["label"])}</label>'
+        if key == "base_legal":
+            options = "".join(
+                f'<option value="{_esc(base)}">{_esc(base.replace("_", " "))}</option>'
+                for base in sorted(ALLOWED_LEGAL_BASES)
+            )
+            control = f'<select id="f-{name}" name="{name}"{required}><option value="">Selecciona una base legal</option>{options}</select>'
+        else:
+            kind = "month" if key == "mes_lote" else "text"
+            control = f'<input id="f-{_esc(name)}" name="{_esc(name)}" type="{kind}"{required}>'
+        fields.append(label + control)
+    return "".join(fields)
+
+
 def render_workspace_page(
     *,
     cfg: AppConfig,
@@ -124,7 +150,19 @@ def render_workspace_page(
     """Renderiza el espacio operativo completo del modulo activo con HTML escapado."""
     slug = active_mod["slug"]
     statuses = active_mod.get("statuses") or ["pendiente", "cerrado"]
-    metrics = module_metrics(items, statuses)
+    is_pulso = slug == PULSO_SLUG
+    blocked = suppressed_contacts(items) if is_pulso else set()
+    metrics = module_metrics([item for item in items if not is_demo(item)] if is_pulso else items, statuses)
+    form_fields = _pulso_form_fields(active_mod) if is_pulso else """
+          <label for="f-cliente">Cliente o paciente</label>
+          <input id="f-cliente" name="cliente" placeholder="Ej. Laura Gomez">
+          <label for="f-contact">Telefono WhatsApp (opcional)</label>
+          <input id="f-contact" name="contact" placeholder="Ej. 600112233">
+    """
+    batch_link = (
+        f'<a class="btn btn-sm" href="/api/modules/{PULSO_SLUG}/insaidr-batch">Exportar lote INSAIDR</a>'
+        if is_pulso else ""
+    )
 
     tabs_html = "".join(
         f'<a class="tab {"active" if m_slug == slug else ""}" href="/?m={_esc(m_slug)}">{_esc(m["title"])}</a>'
@@ -134,41 +172,61 @@ def render_workspace_page(
     items_html_parts: list[str] = []
     for item in items:
         phone = str(item.get("contact") or "")
-        cliente = str((item.get("data") or {}).get("cliente") or item.get("subtitle") or "cliente")
-        wa_text = str(active_mod.get("whatsapp_template") or "Hola {cliente}, te contactamos de {empresa} por {concepto}.").format(
-            cliente=cliente,
-            empresa=cfg.company_name,
-            concepto=item["title"],
-        )
-        wa_link = build_whatsapp_link(phone, wa_text) if phone else ""
+        draft_url = ""
+        draft_label = "Preparar WhatsApp"
+        extra_details = ""
+        inactive = False
+        if is_pulso:
+            data = item.get("data") or {}
+            demo = is_demo(item)
+            opted_out = is_opted_out(item) or contact_key(phone) in blocked
+            inactive = demo or opted_out
+            if validate_rgpd_record(item)[0] and not inactive:
+                channel, _, draft_url = build_professional_draft(item, cfg.company_name, active_mod.get("whatsapp_template") or "")
+                if channel == "email":
+                    draft_label = "Preparar correo"
+            status_detail = "Demostración" if demo else "Contacto con baja" if opted_out else ""
+            extra_details = (
+                f'<p style="color:var(--muted);font-size:0.85rem;">{_esc(phone)} · {_esc(data.get("mes_lote"))} · '
+                f'{_esc(data.get("origen_dato"))} · {_esc(data.get("base_legal"))} {_esc(status_detail)}</p>'
+            )
+        else:
+            cliente = str((item.get("data") or {}).get("cliente") or item.get("subtitle") or "cliente")
+            wa_text = str(active_mod.get("whatsapp_template") or "Hola {cliente}, te contactamos de {empresa} por {concepto}.").format(
+                cliente=cliente, empresa=cfg.company_name, concepto=item["title"],
+            )
+            draft_url = build_whatsapp_link(phone, wa_text) if phone else ""
         status_options = "".join(
             f'<option value="{_esc(st)}" {"selected" if st == item["status"] else ""}>{_esc(st)}</option>'
             for st in statuses
         )
-        wa_btn = (
-            f'<a class="btn btn-sm" href="{_esc(wa_link)}" target="_blank" rel="noopener noreferrer">Preparar WhatsApp</a>'
-            if wa_link
-            else ""
+        draft_btn = (
+            f'<a class="btn btn-sm" href="{_esc(draft_url)}" target="_blank" rel="noopener noreferrer">{draft_label}</a>'
+            if draft_url else ""
         )
-        items_html_parts.append(
-            f"""
-            <div class="item-row">
-              <div style="min-width:220px;flex:1;">
-                <div style="font-weight:700;">{_esc(item["title"])}</div>
-                <div style="color:var(--muted);font-size:0.9rem;">{_esc(item["subtitle"])}</div>
-                <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <span class="badge">{_esc(item["status"])}</span>
-                  <span style="font-size:0.85rem;color:var(--muted);">{_esc(f"{float(item.get('amount_eur') or 0):.2f} EUR")}</span>
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                {wa_btn}
+        status_form = "" if inactive else f"""
                 <form method="post" action="/items/status" style="display:flex;gap:6px;align-items:center;">
                   <input type="hidden" name="module" value="{_esc(slug)}">
                   <input type="hidden" name="item_id" value="{_esc(item["id"])}">
                   <select name="status" aria-label="Nuevo estado" style="width:auto;padding:5px 8px;">{status_options}</select>
                   <button class="btn btn-sm" type="submit">Cambiar</button>
                 </form>
+        """
+        items_html_parts.append(
+            f"""
+            <div class="item-row">
+              <div style="min-width:220px;flex:1;">
+                <div style="font-weight:700;">{_esc(item["title"])}</div>
+                <div style="color:var(--muted);font-size:0.9rem;">{_esc(item["subtitle"])}</div>
+                {extra_details}
+                <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <span class="badge">{_esc(item["status"])}</span>
+                  <span style="font-size:0.85rem;color:var(--muted);">{_esc(f"{float(item.get('amount_eur') or 0):.2f} EUR")}</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                {draft_btn}
+                {status_form}
               </div>
             </div>
             """
@@ -230,10 +288,7 @@ def render_workspace_page(
           <input type="hidden" name="module" value="{_esc(slug)}">
           <label for="f-title">Concepto o tarea</label>
           <input id="f-title" name="title" required placeholder="Ej. Presupuesto cocina C/ Mayor">
-          <label for="f-cliente">Cliente o paciente</label>
-          <input id="f-cliente" name="cliente" placeholder="Ej. Laura Gomez">
-          <label for="f-contact">Telefono WhatsApp (opcional)</label>
-          <input id="f-contact" name="contact" placeholder="Ej. 600112233">
+          {form_fields}
           <label for="f-amount">Importe estimado (EUR)</label>
           <input id="f-amount" name="amount_eur" type="number" step="0.01" value="0">
           <label for="f-notas">Notas</label>
@@ -246,6 +301,7 @@ def render_workspace_page(
           <h2 id="lista-h" style="margin:0;font-size:1.05rem;">Seguimiento diario</h2>
           <div class="actions-bar" style="margin:0;">
             <a class="btn btn-sm" href="/api/modules/{_esc(slug)}/export.csv">Exportar CSV limpio</a>
+            {batch_link}
             <form method="post" action="/backup" style="display:inline;">
               <input type="hidden" name="module" value="{_esc(slug)}">
               <button class="btn btn-sm" type="submit">Crear copia SQLite</button>
