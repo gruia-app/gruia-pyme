@@ -53,8 +53,13 @@ def load_config(base_dir: Path | None = None, env_overrides: dict[str, str] | No
         auth_mode = "local"
 
     default_session_secret = "gruia-pyme-local-secret"
+    public_session_secrets = {
+        "",
+        default_session_secret,
+        "cambia-esta-clave-local-antes-de-compartir",
+    }
     session_secret = env.get("GRUIA_SESSION_SECRET", "").strip()
-    if auth_mode == "login" and session_secret in ("", default_session_secret):
+    if auth_mode == "login" and session_secret in public_session_secrets:
         raise ValueError("GRUIA_SESSION_SECRET debe ser un secreto propio en modo login.")
 
     return AppConfig(

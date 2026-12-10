@@ -6,7 +6,7 @@ Este repositorio tiene licencia abierta **MIT**. No necesita dependencias extern
 
 1. **Entender el caso en 4 preguntas breves**: sector, tarea manual principal, datos mínimos por fila y si usa Windows, Mac o Linux.
 2. **Elegir o crear módulo**: usa un módulo existente en `modules/` o ejecuta `python3 cli.py add-module --slug ... --title ... --sector ...`.
-3. **Configurar `.env`**: copia `.env.example` a `.env`, ajusta `GRUIA_COMPANY_NAME` y deja `GRUIA_HOST=127.0.0.1` salvo petición explícita de red local con `GRUIA_AUTH_MODE=login`.
+3. **Configurar `.env`**: copia `.env.example` a `.env`, ajusta `GRUIA_COMPANY_NAME` y deja `GRUIA_HOST=127.0.0.1` salvo petición explícita de red local con `GRUIA_AUTH_MODE=login`; en ese caso genera un `GRUIA_SESSION_SECRET` aleatorio propio antes de arrancar.
 4. **Inicializar y verificar**:
    - `python3 cli.py init`
    - `python3 -m unittest discover -s tests -v`

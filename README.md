@@ -39,7 +39,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 Guarda el valor generado como `GRUIA_SESSION_SECRET` en tu fichero `.env` local o en el entorno del proceso.
 No compartas el secreto ni lo subas al repositorio.
 Con Docker Compose puedes usar las mismas variables.
-El modo `login` no arranca si falta el secreto, está vacío o coincide con el valor público por defecto.
+El modo `login` no arranca si falta el secreto, está vacío o coincide con un valor público de ejemplo.
 El modo `local` no requiere este ajuste.
 
 ## Módulos incluidos por sector
