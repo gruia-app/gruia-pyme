@@ -44,7 +44,7 @@ def contact_key(contact: str) -> str:
     digits = re.sub(r"\D", "", contact)
     if digits.startswith("00"):
         digits = digits[2:]
-    elif len(digits) == 9 and digits.startswith(("6", "7", "9")) and not contact.startswith("+"):
+    elif len(digits) == 9 and digits.startswith(("6", "7", "8", "9")) and not contact.startswith("+"):
         digits = "34" + digits
     return digits if 8 <= len(digits) <= 15 else ""
 

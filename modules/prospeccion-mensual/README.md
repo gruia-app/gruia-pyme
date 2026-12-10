@@ -10,7 +10,7 @@ Modulo local de `gruia-pyme` pensado para consultores, comerciales B2B y agencia
    ```bash
    python3 cli.py export-insaidr --month 2026-12 --out lote-2026-12.json
    ```
-   Usa también «Exportar lote INSAIDR» en la interfaz. O usa la API local:
+   En la interfaz, elige el mes y pulsa «Exportar lote INSAIDR». O usa la API local:
    ```
    GET /api/modules/prospeccion-mensual/insaidr-batch?month=2026-12
    ```

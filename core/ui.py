@@ -152,16 +152,29 @@ def render_workspace_page(
     statuses = active_mod.get("statuses") or ["pendiente", "cerrado"]
     is_pulso = slug == PULSO_SLUG
     blocked = suppressed_contacts(items) if is_pulso else set()
-    metrics = module_metrics([item for item in items if not is_demo(item)] if is_pulso else items, statuses)
+    operational_items = [item for item in items if not is_demo(item)] if is_pulso else items
+    metrics = module_metrics(operational_items, statuses)
+    if is_pulso:
+        active_items = [
+            item for item in operational_items
+            if not is_opted_out(item) and contact_key(item.get("contact") or "") not in blocked
+        ]
+        active_metrics = module_metrics(active_items, statuses)
+        metrics.update(open_count=active_metrics["open_count"], open_eur=active_metrics["open_eur"])
     form_fields = _pulso_form_fields(active_mod) if is_pulso else """
           <label for="f-cliente">Cliente o paciente</label>
           <input id="f-cliente" name="cliente" placeholder="Ej. Laura Gomez">
           <label for="f-contact">Telefono WhatsApp (opcional)</label>
           <input id="f-contact" name="contact" placeholder="Ej. 600112233">
     """
-    batch_link = (
-        f'<a class="btn btn-sm" href="/api/modules/{PULSO_SLUG}/insaidr-batch">Exportar lote INSAIDR</a>'
-        if is_pulso else ""
+    batch_form = (
+        f"""
+        <form method="get" action="/api/modules/{PULSO_SLUG}/insaidr-batch" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <label for="export-month" style="margin:0;">Mes del lote</label>
+          <input id="export-month" name="month" type="month" required style="width:auto;">
+          <button class="btn btn-sm" type="submit">Exportar lote INSAIDR</button>
+        </form>
+        """ if is_pulso else ""
     )
 
     tabs_html = "".join(
@@ -301,7 +314,7 @@ def render_workspace_page(
           <h2 id="lista-h" style="margin:0;font-size:1.05rem;">Seguimiento diario</h2>
           <div class="actions-bar" style="margin:0;">
             <a class="btn btn-sm" href="/api/modules/{_esc(slug)}/export.csv">Exportar CSV limpio</a>
-            {batch_link}
+            {batch_form}
             <form method="post" action="/backup" style="display:inline;">
               <input type="hidden" name="module" value="{_esc(slug)}">
               <button class="btn btn-sm" type="submit">Crear copia SQLite</button>

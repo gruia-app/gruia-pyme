@@ -18,7 +18,7 @@ def _digits_only(phone: str) -> str:
     digits = re.sub(r"\D+", "", phone or "")
     if digits.startswith("00"):
         return digits[2:]
-    if len(digits) == 9 and digits.startswith(("6", "7", "9")) and not phone.strip().startswith("+"):
+    if len(digits) == 9 and digits.startswith(("6", "7", "8", "9")) and not (phone or "").strip().startswith("+"):
         return "34" + digits
     return digits
 
@@ -34,7 +34,7 @@ def build_whatsapp_link(phone: str, message: str) -> str:
 
 def build_mailto_link(email: str, subject: str, body: str) -> str:
     """Construye un borrador mailto: para abrir en el cliente de correo del equipo."""
-    qs = urllib.parse.urlencode({"subject": subject.strip(), "body": body.strip()})
+    qs = urllib.parse.urlencode({"subject": subject.strip(), "body": body.strip()}, quote_via=urllib.parse.quote)
     return f"mailto:{urllib.parse.quote(email.strip())}?{qs}"
 
 
@@ -71,10 +71,7 @@ def enqueue_draft(
 
 def list_outbox(conn: sqlite3.Connection, limit: int = 30) -> list[dict]:
     """Lista los borradores recientes preparados por la aplicacion."""
-    rows = conn.execute(
-        "SELECT id, module_slug, item_id, channel, recipient, body_text, draft_url, status, created_at FROM outbox_messages ORDER BY id DESC LIMIT ?;",
-        (max(1, min(limit, 100)),),
-    ).fetchall()
+    limit = max(1, min(limit, 100))
     # Una baja o un registro de demostración nunca debe conservar un enlace
     # accionable en la bandeja, aunque el borrador sea de otro mes.
     pulso_items = {}
@@ -88,6 +85,9 @@ def list_outbox(conn: sqlite3.Connection, limit: int = 30) -> list[dict]:
         }
     blocked = suppressed_contacts(list(pulso_items.values()))
     messages = []
+    rows = conn.execute(
+        "SELECT id, module_slug, item_id, channel, recipient, body_text, draft_url, status, created_at FROM outbox_messages ORDER BY id DESC;"
+    )
     for row in rows:
         message = dict(row)
         if message["module_slug"] == PULSO_SLUG:
@@ -100,4 +100,6 @@ def list_outbox(conn: sqlite3.Connection, limit: int = 30) -> list[dict]:
             if message["channel"] != channel or draft_notice(item) not in message["body_text"]:
                 continue
         messages.append(message)
+        if len(messages) == limit:
+            break
     return messages

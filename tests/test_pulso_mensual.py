@@ -20,6 +20,7 @@ from core.insaidr_bridge import build_insaidr_monthly_batch, validate_rgpd_recor
 from core.outbox import list_outbox
 from core.registry import create_item, list_items, load_modules, seed_demo_data, update_item_status
 from core.server import start_server
+from core.ui import render_workspace_page
 
 
 class PulsoMensualTests(unittest.TestCase):
@@ -154,28 +155,37 @@ class PulsoMensualTests(unittest.TestCase):
         self.addCleanup(conn.close)
         apply_migrations(conn)
         module = load_modules(self.cfg.modules_dir)["prospeccion-mensual"]
-        for first_contact, second_contact in (
-            ("Prueba@empresa.invalid", "prueba@empresa.invalid"),
-            ("600 123 123", "+34 600 123 123"),
-            ("0034600123124", "600123124"),
+        for first_contact, second_contact, canonical_phone in (
+            ("Prueba@empresa.invalid", "prueba@empresa.invalid", None),
+            ("600 123 123", "+34 600 123 123", "34600123123"),
+            ("0034600123124", "600123124", "34600123124"),
+            ("800 123 123", "+34 800 123 123", "34800123123"),
         ):
             with self.subTest(contact=first_contact):
                 previous = create_item(
                     conn, module=module, company_name=self.cfg.company_name,
-                    title="Mes previo", contact=first_contact, data=self.valid_data("2026-11"),
+                    title="Mes previo", contact=first_contact, amount_eur=100, data=self.valid_data("2026-11"),
                 )
                 current = create_item(
                     conn, module=module, company_name=self.cfg.company_name,
-                    title="Mes actual", contact=second_contact, data=self.valid_data(),
+                    title="Mes actual", contact=second_contact, amount_eur=200, data=self.valid_data(),
                     status="aprobado_insaidr",
                 )
                 drafts = {draft["item_id"]: draft for draft in list_outbox(conn)}
                 expected = "email" if "@" in first_contact else "whatsapp"
                 self.assertEqual(drafts[current["id"]]["channel"], expected)
                 if expected == "whatsapp":
-                    self.assertTrue(drafts[current["id"]]["draft_url"].startswith("https://wa.me/34600"))
+                    for record in (previous, current):
+                        self.assertTrue(drafts[record["id"]]["draft_url"].startswith(f"https://wa.me/{canonical_phone}?"))
                 else:
-                    self.assertTrue(drafts[current["id"]]["draft_url"].startswith("mailto:"))
+                    url = drafts[current["id"]]["draft_url"]
+                    self.assertTrue(url.startswith("mailto:"))
+                    self.assertIn("subject=Mes%20actual", url)
+                    self.assertNotIn("+", urllib.parse.urlsplit(url).query)
+                    self.assertEqual(
+                        urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["body"],
+                        [drafts[current["id"]]["body_text"]],
+                    )
                 self.assertIn("Origen del dato: Feria profesional de prueba.", drafts[current["id"]]["body_text"])
                 update_item_status(conn, module=module, item_id=previous["id"], new_status="descartado")
 
@@ -194,6 +204,44 @@ class PulsoMensualTests(unittest.TestCase):
                         title="Otro mes", contact=second_contact, data=self.valid_data("2027-01"),
                     )
 
+        # El historial conserva importes y número de registros. El embudo
+        # abierto cuenta solo los contactos que siguen activos.
+        create_item(
+            conn, module=module, company_name=self.cfg.company_name,
+            title="Contacto activo", contact="activo@empresa.invalid",
+            amount_eur=50, data=self.valid_data(),
+        )
+        page = render_workspace_page(
+            cfg=self.cfg, modules={module["slug"]: module}, active_mod=module,
+            items=list_items(conn, module["slug"]), audit_entries=[],
+        )
+        for label, value in (
+            ("Registros totales", "9"), ("Pendientes abiertos", "1"),
+            ("Importe abierto", "50 EUR"), ("Importe total", "1250 EUR"),
+        ):
+            self.assertIn(
+                f'<div class="kpi-lbl">{label}</div><div class="kpi-val">{value}</div>', page,
+            )
+
+    def test_outbox_limit_counts_active_drafts(self) -> None:
+        conn = connect_db(self.cfg.db_path)
+        self.addCleanup(conn.close)
+        apply_migrations(conn)
+        module = load_modules(self.cfg.modules_dir)["prospeccion-mensual"]
+        eligible = create_item(
+            conn, module=module, company_name=self.cfg.company_name,
+            title="Contacto activo", contact="activo@empresa.invalid",
+            data=self.valid_data(),
+        )
+        for index in range(2):
+            inactive = create_item(
+                conn, module=module, company_name=self.cfg.company_name,
+                title="Contacto con baja posterior", contact=f"baja{index}@empresa.invalid",
+                data=self.valid_data(),
+            )
+            update_item_status(conn, module=module, item_id=inactive["id"], new_status="descartado")
+        self.assertEqual([message["item_id"] for message in list_outbox(conn, limit=1)], [eligible["id"]])
+
     def test_http_endpoint_and_cli_export_insaidr(self) -> None:
         server, app = start_server(self.cfg)
         port = server.server_address[1]
@@ -211,6 +259,8 @@ class PulsoMensualTests(unittest.TestCase):
                     self.assertIn(f'name="{field}"', page)
                 self.assertNotIn("mailto:", page)
                 self.assertNotIn("https://wa.me/", page)
+                self.assertIn('method="get" action="/api/modules/prospeccion-mensual/insaidr-batch"', page)
+                self.assertIn('name="month" type="month" required', page)
 
             form = {
                 "module": "prospeccion-mensual", "title": "Cuenta de prueba",
@@ -243,6 +293,12 @@ class PulsoMensualTests(unittest.TestCase):
                 "module": "prospeccion-mensual", "item_id": item["id"], "status": "aprobado_insaidr",
             }).encode(), timeout=5) as resp:
                 self.assertIn("Estado actualizado", resp.read().decode("utf-8"))
+            # Otro mes aprobado no debe entrar en el lote seleccionado.
+            create_item(
+                app.conn, module=app.modules["prospeccion-mensual"], company_name=self.cfg.company_name,
+                title="Otro mes", contact="otro-mes@empresa-prueba.invalid", data=self.valid_data("2026-11"),
+                status="aprobado_insaidr",
+            )
             with urllib.request.urlopen(url, timeout=5) as resp:
                 self.assertEqual(resp.status, 200)
                 payload = json.load(resp)
