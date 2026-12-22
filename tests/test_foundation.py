@@ -51,7 +51,10 @@ class GruiaPymeFoundationTests(unittest.TestCase):
         self.assertEqual(apply_migrations(conn), [])
         modules = load_modules(self.cfg.modules_dir)
         seeded = seed_demo_data(conn, modules)
-        self.assertEqual(set(modules.keys()), {"reformas", "clinica-dental", "asesoria-fiscal"})
+        self.assertEqual(
+            set(modules.keys()),
+            {"reformas", "clinica-dental", "asesoria-fiscal", "prospeccion-mensual"},
+        )
         self.assertGreaterEqual(seeded, 6)
         conn.close()
 

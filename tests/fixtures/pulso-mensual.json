@@ -1,0 +1,61 @@
+{
+  "schema_version": "gruia.insaidr_monthly_batch.v1",
+  "source_app": "gruia-pyme:prospeccion-mensual",
+  "generated_at": "2026-12-22T15:37:26+00:00",
+  "month": "2026-12",
+  "idempotency_key": "pulso-24364a63b7ae71e4c169b80c",
+  "requires_human_approval": true,
+  "auto_send": false,
+  "rgpd_compliance": {
+    "framework": "RGPD art. 6.1.f / art. 14 / art. 21 + LOPDGDD art. 19",
+    "linkedin_scraping": false,
+    "human_review_required": true
+  },
+  "summary": {
+    "exported_count": 2,
+    "excluded_count": 2,
+    "estimated_pipeline_eur": 80.0
+  },
+  "candidates": [
+    {
+      "local_item_id": 2,
+      "contact_name": "Contacto Prueba",
+      "company_name": "Empresa Prueba SL",
+      "professional_contact": "uno@example.com",
+      "month": "2026-12",
+      "status": "aprobado_insaidr",
+      "estimated_value_eur": 50.0,
+      "draft_message": "Hola Contacto Prueba, te escribo desde Empresa de ejemplo sobre Consulta de prueba. Si te encaja, lo vemos 10 minutos esta semana. Origen del dato: Feria profesional de prueba. Si no quieres recibir más mensajes, dímelo y no volveré a escribirte.",
+      "rgpd": {
+        "legal_basis": "consentimiento_explicito",
+        "source_provenance": "Feria profesional de prueba",
+        "opt_out_notice_included": true
+      }
+    },
+    {
+      "local_item_id": 3,
+      "contact_name": "Contacto Prueba",
+      "company_name": "Empresa Prueba SL",
+      "professional_contact": "+000000000000",
+      "month": "2026-12",
+      "status": "aprobado_insaidr",
+      "estimated_value_eur": 30.0,
+      "draft_message": "Hola Contacto Prueba, te escribo desde Empresa de ejemplo sobre Consulta de prueba. Si te encaja, lo vemos 10 minutos esta semana. Origen del dato: Feria profesional de prueba. Si no quieres recibir más mensajes, dímelo y no volveré a escribirte.",
+      "rgpd": {
+        "legal_basis": "consentimiento_explicito",
+        "source_provenance": "Feria profesional de prueba",
+        "opt_out_notice_included": true
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "local_item_id": 1,
+      "reason": "duplicado_mismo_mes"
+    },
+    {
+      "local_item_id": 4,
+      "reason": "opt_out_o_descartado"
+    }
+  ]
+}
