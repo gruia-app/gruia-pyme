@@ -276,10 +276,21 @@ def update_item_status(
 
 def module_metrics(items: list[dict], statuses: list[str]) -> dict:
     """Calcula conteo total, abiertos y suma economica en EUR."""
+    blocked = set()
     if items and items[0].get("module_slug") == PULSO_SLUG:
-        items = monthly_winners([item for item in items if not is_demo(item)])
+        # El historial incluye las bajas válidas. Solo el embudo abierto las excluye.
+        blocked = suppressed_contacts(items)
+        items = monthly_winners([
+            item for item in items
+            if not is_demo(item)
+            and item.get("status") in statuses
+            and validate_rgpd_fields(item)[0]
+        ])
     terminal = {statuses[-1]} if statuses else {"cerrado"}
-    open_items = [it for it in items if it["status"] not in terminal]
+    open_items = [
+        it for it in items if it["status"] not in terminal
+        and (not blocked or monthly_key(it)[0] not in blocked)
+    ]
     total_eur = round(sum(float(it.get("amount_eur") or 0) for it in items), 2)
     open_eur = round(sum(float(it.get("amount_eur") or 0) for it in open_items), 2)
     return {

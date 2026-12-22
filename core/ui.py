@@ -152,15 +152,7 @@ def render_workspace_page(
     statuses = active_mod.get("statuses") or ["pendiente", "cerrado"]
     is_pulso = slug == PULSO_SLUG
     blocked = suppressed_contacts(items) if is_pulso else set()
-    operational_items = [item for item in items if not is_demo(item)] if is_pulso else items
-    metrics = module_metrics(operational_items, statuses)
-    if is_pulso:
-        active_items = [
-            item for item in operational_items
-            if not is_opted_out(item) and contact_key(item.get("contact") or "") not in blocked
-        ]
-        active_metrics = module_metrics(active_items, statuses)
-        metrics.update(open_count=active_metrics["open_count"], open_eur=active_metrics["open_eur"])
+    metrics = module_metrics(items, statuses)
     form_fields = _pulso_form_fields(active_mod) if is_pulso else """
           <label for="f-cliente">Cliente o paciente</label>
           <input id="f-cliente" name="cliente" placeholder="Ej. Laura Gomez">

@@ -149,7 +149,26 @@ class PulsoMensualTests(unittest.TestCase):
         other = [dict(item, module_slug="otro") for item in items]
         self.assertEqual(module_metrics(other, statuses)["total_eur"], 290)
         batch = build_insaidr_monthly_batch(items, company_name="Prueba")
-        self.assertEqual(batch["excluded"][0]["reason"], "estado_no_exportable:borrador_listo")
+        self.assertEqual(batch["excluded"][0]["reason"], "estado_no_exportable")
+
+    def test_invalid_legacy_values_never_reach_exclusions_or_metrics(self):
+        valid = self.example_items()[1]
+        invalid = dict(valid, id=1, amount_eur=90,
+                       data=self.valid_data(base_legal="privado@example.com"))
+        unknown = dict(valid, id=3, amount_eur=10, status="oculto@example.com")
+        statuses = ["aprobado_insaidr", "descartado"]
+        for items in ([invalid, valid, unknown], [unknown, valid, invalid]):
+            with self.subTest(first=items[0]["id"]):
+                batch = build_insaidr_monthly_batch(items, company_name="Prueba")
+                self.assertEqual(batch["excluded"], [
+                    {"local_item_id": 1, "reason": "base_legal_no_permitida"},
+                    {"local_item_id": 3, "reason": "estado_no_exportable"},
+                ])
+                self.assertEqual(batch["summary"]["estimated_pipeline_eur"], 50)
+                self.assertEqual(module_metrics(items, statuses), {
+                    "total_count": 1, "open_count": 1, "total_eur": 50, "open_eur": 50,
+                })
+        self.assertEqual(module_metrics([unknown], statuses)["total_count"], 0)
 
     def test_rgpd_guardrails_block_scraping_missing_source_and_opt_out(self) -> None:
         ok_item = {

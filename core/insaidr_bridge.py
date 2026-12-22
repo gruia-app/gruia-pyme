@@ -104,7 +104,7 @@ def validate_rgpd_fields(item: dict[str, Any]) -> tuple[bool, str | None]:
     if not base_legal:
         return False, "falta_base_legal"
     if base_legal not in ALLOWED_LEGAL_BASES:
-        return False, f"base_legal_no_permitida:{base_legal}"
+        return False, "base_legal_no_permitida"
 
     contact = str(item.get("contact") or "").strip()
     if not contact:
@@ -175,7 +175,7 @@ def build_insaidr_monthly_batch(
         if ok and contact_key(item.get("contact") or "") in blocked:
             reason = "contacto_con_baja"
         elif ok and status not in allowed_statuses:
-            reason = f"estado_no_exportable:{status}"
+            reason = "estado_no_exportable"
         if reason:
             excluded.append({"local_item_id": item.get("id"), "reason": reason})
         else:
