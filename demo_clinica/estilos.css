@@ -43,7 +43,7 @@ tbody th, .importe { font-weight: 600; white-space: nowrap; }
 fieldset { border: 0; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 28px; }
 legend { font-weight: 700; padding: 0 0 8px; }
 fieldset label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-input[type=radio], input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--marca); }
+input[type=radio] { width: 22px; height: 22px; margin: 0; accent-color: var(--marca); }
 .fecha { display: block; }
 .fecha input { display: block; min-height: 44px; margin-top: 4px; padding: 8px 12px; border: 1px solid #7c8b87; border-radius: 6px; background: #fff; font: inherit; }
 
@@ -56,6 +56,7 @@ input[type=radio], input[type=checkbox] { width: 22px; height: 22px; margin: 0; 
 .dos h2:not(:first-child) { margin-top: 36px; }
 blockquote { margin: 8px 0; padding: 16px 20px; background: var(--tenue); border-radius: 6px; font-size: 1.1875rem; }
 ol { list-style: none; margin: 16px 0 0; padding: 0; border-top: 2px solid var(--tinta); }
+ol form { position: relative; }
 ol li { display: flex; align-items: center; gap: 16px; padding: 12px; border-bottom: 1px solid var(--linea); }
 ol li.actual { background: var(--tenue); }
 ol .actual .turno { color: var(--marca); font-weight: 700; }
@@ -63,7 +64,13 @@ ol .actual .turno { color: var(--marca); font-weight: 700; }
 ol div { flex: 1; }
 ol div > * { display: block; }
 ol div span { color: var(--suave); font-size: 1rem; }
-ol label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.permiso { gap: 8px; padding: 8px; border-color: transparent; background: none; font-weight: 400; scroll-margin-top: 45vh; }
+.permiso::before { content: ""; width: 22px; height: 22px; border: 1px solid #66736f; border-radius: 3px; background: #fff; }
+.permiso[aria-checked=true]::before { border-color: var(--marca); background: var(--marca); }
+.permiso[aria-checked=true]::after { content: ""; position: absolute; left: 16px; top: 13px; width: 7px; height: 13px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.permiso:disabled { background: none; color: var(--suave); cursor: default; }
+.permiso:disabled::before { border-color: #a9b4b1; background: var(--tenue); }
+.permiso:disabled[aria-checked=true]::before { border-color: #6f7d79; background: #6f7d79; }
 
 footer { padding: 20px 0 32px; border-top: 1px solid var(--linea); color: var(--suave); }
 footer .ancho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }

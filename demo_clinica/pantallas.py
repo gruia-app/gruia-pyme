@@ -14,6 +14,7 @@ MENU = (("/presupuestos", "Presupuestos"), ("/hueco", "Hueco y espera"))
 MENSAJES = {
     "guardada": "Llamada guardada.",
     "revisa": "No se ha guardado. Elige un resultado y una fecha que no haya pasado.",
+    "cambio": "Ese clic no cuenta: la pantalla ya había cambiado. Mira cómo está ahora.",
     "reinicio": "Los datos inventados vuelven a estar como al principio.",
 }
 
@@ -42,9 +43,8 @@ def texto_aviso(hueco: dict) -> str:
 
 
 def _pagina(ruta: str, titulo: str, cuerpo: str, mensaje: str) -> str:
-    menu = "".join(
-        f'<a href="{_esc(href)}"{' aria-current="page"' if href == ruta else ""}>{_esc(texto)}</a>' for href, texto in MENU
-    )
+    actual = ' aria-current="page"'
+    menu = "".join(f'<a href="{_esc(href)}"{actual if href == ruta else ""}>{_esc(texto)}</a>' for href, texto in MENU)
     aviso = f'<p class="mensaje" role="status">{_esc(MENSAJES[mensaje])}</p>' if mensaje in MENSAJES else ""
     return f"""<!DOCTYPE html>
 <html lang="es">
@@ -139,18 +139,23 @@ def pantalla_hueco(demo: Demo, mensaje: str = "") -> str:
     """Un hueco y su lista de espera. El aviso solo se lee: no se envía."""
     hueco = demo.hueco()
     propuesta, aceptada = hueco["propuesta"], hueco["aceptada"]
+    aviso = f"""<h2>Texto del aviso</h2><blockquote>{_esc(texto_aviso(hueco))}</blockquote>
+<p class="nota">Aquí solo se lee. La demostración no lo envía.</p>"""
+    formulario = f'<form method="post" action="/hueco" class="botones"><input type="hidden" name="version" value="{_esc(hueco["version"])}">'
     if aceptada:
         estado = f'<p class="situacion cubierto">Hueco cubierto</p><p>{_esc(aceptada["nombre"])} se queda con la hora. No se propone a nadie más.</p>'
     elif propuesta:
-        estado = f"""<p class="situacion">Propuesto a {_esc(propuesta["nombre"])}</p><p>Anota aquí su respuesta.</p>
-<input type="hidden" name="persona" value="{_esc(propuesta["id"])}">
-<div class="botones"><button class="principal" name="accion" value="acepta">Acepta</button><button name="accion" value="no-puede">No puede</button></div>"""
+        # Las respuestas van debajo del aviso: no caen en el sitio donde estaba «Proponer al siguiente».
+        estado = f"""<p class="situacion">Propuesto a {_esc(propuesta["nombre"])}</p>{aviso}
+<h2>¿Qué ha respondido?</h2>
+{formulario}<input type="hidden" name="persona" value="{_esc(propuesta["id"])}">
+<button class="principal" name="accion" value="acepta">Acepta</button><button name="accion" value="no-puede">No puede</button></form>"""
+    elif hueco["quedan"]:
+        estado = f"""<p class="situacion">Hueco libre</p><p>Se elige a la primera persona con permiso.</p>
+{formulario}<button class="principal" name="accion" value="proponer">Proponer al siguiente</button></form>{aviso}"""
     else:
-        nota = "Se elige a la primera persona con permiso." if hueco["quedan"] else "No queda nadie con permiso en la lista. Marca una casilla para poder proponerlo."
-        estado = f"""<p class="situacion">Hueco libre</p><p>{nota}</p>
-<div class="botones"><button class="principal" name="accion" value="proponer">Proponer al siguiente</button></div>"""
-    aviso = "" if aceptada else f"""<h2>Texto del aviso</h2><blockquote>{_esc(texto_aviso(hueco))}</blockquote>
-<p class="nota">Aquí solo se lee. La demostración no lo envía.</p>"""
+        nota = "No queda nadie con permiso en la lista. Marca una casilla para poder proponerlo." if hueco["en_espera"] else "Todas las personas han respondido que no."
+        estado = f'<p class="situacion">Hueco libre</p><p>{nota}</p>'
 
     filas = ""
     for n, persona in enumerate(hueco["personas"], 1):
@@ -160,16 +165,17 @@ def pantalla_hueco(demo: Demo, mensaje: str = "") -> str:
         else:
             texto = {"propuesta": "Tiene la propuesta", "no puede": "No puede", "acepta": "Acepta"}[situacion]
         fija = " disabled" if aceptada or situacion != "espera" else ""
-        marca = " checked" if persona["permiso"] else ""
+        marca, accion = ("true", "quitar-permiso") if persona["permiso"] else ("false", "dar-permiso")
         actual = ' class="actual"' if situacion in ("propuesta", "acepta") else ""
         filas += f"""<li{actual}><span class="orden">{n}</span>
 <div><b>{_esc(persona["nombre"])}</b><span>En la lista desde el {_esc(fecha_corta(persona["apuntada"]))}</span><span class="turno">{_esc(texto)}</span></div>
-<label><input type="checkbox" name="permiso" value="{_esc(persona["id"])}"{marca}{fija}> Permiso<span class="oculto"> de {_esc(persona["nombre"])}</span></label></li>"""
-    cuerpo = f"""<form method="post" action="/hueco" class="dos">
+<form method="post" action="/hueco"><input type="hidden" name="persona" value="{_esc(persona["id"])}">
+<button class="permiso" id="permiso-{_esc(persona["id"])}" role="checkbox" aria-checked="{marca}" name="accion" value="{accion}"{fija}>Permiso<span class="oculto"> de {_esc(persona["nombre"])}</span></button></form></li>"""
+    cuerpo = f"""<div class="dos">
 <section aria-label="Hueco"><p class="cuando"><span>{_esc(fecha_larga(hueco["fecha"]).capitalize())}</span><b>{_esc(hueco["hora"])}</b></p>
-{estado}{aviso}</section>
+{estado}</section>
 <section><h2>Lista de espera, por orden de llegada</h2>
-<p class="nota">La casilla indica si la persona ha dado permiso para avisarle.</p>
+<p class="nota">La casilla indica si la persona ha dado permiso para avisarle. Se guarda al pulsarla.</p>
 <ol>{filas}</ol></section>
-</form>"""
+</div>"""
     return _pagina("/hueco", "Hueco y lista de espera", cuerpo, mensaje)

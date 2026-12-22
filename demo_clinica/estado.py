@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+import secrets
 import sqlite3
 import threading
+import time
 from typing import Callable
 
 CLINICA = "Clínica de ejemplo"
@@ -13,6 +15,8 @@ TEXTO_AVISO = "Hay una hora libre el {fecha} a las {hora} en {clínica}. Respond
 ESTADOS_ABIERTOS = ("por llamar", "sin respuesta", "volver a llamar")
 ESTADOS_CERRADOS = ("pide cita", "no le interesa")
 RESULTADOS = ("sin respuesta", "volver a llamar", "pide cita", "no le interesa")
+# En la pantalla del hueco, un clic que llega antes de este tiempo es el segundo golpe de un doble clic.
+SEGUNDOS_DOBLE_CLIC = 1.0
 
 ESQUEMA = """
 DROP TABLE IF EXISTS presupuestos;
@@ -49,8 +53,9 @@ def siguiente_laborable(dia: date) -> date:
 class Demo:
     """Estado compartido de la demostración, con un cerrojo porque el servidor usa hilos."""
 
-    def __init__(self, hoy: Callable[[], date] = date.today):
+    def __init__(self, hoy: Callable[[], date] = date.today, reloj: Callable[[], float] = time.monotonic):
         self.hoy = hoy
+        self.reloj = reloj
         self.cerrojo = threading.RLock()
         self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
@@ -80,6 +85,12 @@ class Demo:
                 ],
             )
             self.conn.execute("INSERT INTO hueco VALUES (?, ?, ?)", (siguiente_laborable(hoy).isoformat(), "11:30", CLINICA))
+            self._cambiar_version()
+
+    def _cambiar_version(self) -> None:
+        """Marca que el hueco o su lista han cambiado. Así se reconocen una pestaña antigua y un doble clic."""
+        self.version = secrets.token_hex(4)
+        self.cambio_en = self.reloj()
 
     # Presupuestos por llamar
 
@@ -113,43 +124,65 @@ class Demo:
     def hueco(self) -> dict:
         """Devuelve el hueco, la lista por orden de llegada y la persona elegida, si la hay."""
         with self.cerrojo:
-            datos = dict(self.conn.execute("SELECT * FROM hueco").fetchone())
+            datos = dict(self.conn.execute("SELECT * FROM hueco").fetchone(), version=self.version)
             personas = [dict(f) for f in self.conn.execute("SELECT * FROM personas ORDER BY apuntada, id")]
         datos["personas"] = personas
         datos["propuesta"] = next((p for p in personas if p["situacion"] == "propuesta"), None)
         datos["aceptada"] = next((p for p in personas if p["situacion"] == "acepta"), None)
+        datos["en_espera"] = any(p["situacion"] == "espera" for p in personas)
         datos["quedan"] = any(p["situacion"] == "espera" and p["permiso"] for p in personas)
         return datos
 
-    def guardar_permisos(self, con_permiso: set[int]) -> None:
-        """Guarda las casillas de quienes siguen en espera. Las demás ya no se tocan."""
+    def pulsar(self, accion: str, persona_id: int, version: str) -> bool:
+        """Aplica un clic de la pantalla del hueco. Devuelve False si no cuenta y no guarda nada."""
+        with self.cerrojo:
+            if self.reloj() - self.cambio_en < SEGUNDOS_DOBLE_CLIC:
+                return False
+            if accion in ("dar-permiso", "quitar-permiso"):
+                # Solo toca a esa persona y dice el valor final: vale también desde una pestaña antigua.
+                return self.guardar_permiso(persona_id, accion == "dar-permiso")
+            if version != self.version:
+                return False
+            if accion == "proponer":
+                return self.proponer()
+            return accion in ("acepta", "no-puede") and self.responder(persona_id, accion == "acepta")
+
+    def guardar_permiso(self, persona_id: int, permiso: bool) -> bool:
+        """Guarda el permiso de una persona que sigue en espera, mientras el hueco no esté cubierto."""
         with self.cerrojo, self.conn:
             if self.hueco()["aceptada"]:
-                return
-            for persona in self.hueco()["personas"]:
-                if persona["situacion"] == "espera":
-                    self.conn.execute(
-                        "UPDATE personas SET permiso = ? WHERE id = ?", (int(persona["id"] in con_permiso), persona["id"])
-                    )
+                return False
+            cambio = self.conn.execute(
+                "UPDATE personas SET permiso = ? WHERE id = ? AND situacion = 'espera'", (int(permiso), persona_id)
+            )
+            if cambio.rowcount:
+                self._cambiar_version()
+            return bool(cambio.rowcount)
 
-    def proponer(self) -> None:
+    def proponer(self) -> bool:
         """Elige a la primera persona en espera con permiso, si nadie tiene ya el hueco."""
         with self.cerrojo, self.conn:
             actual = self.hueco()
             if actual["propuesta"] or actual["aceptada"]:
-                return
-            self.conn.execute(
+                return False
+            cambio = self.conn.execute(
                 "UPDATE personas SET situacion = 'propuesta' WHERE id = "
                 "(SELECT id FROM personas WHERE situacion = 'espera' AND permiso = 1 ORDER BY apuntada, id LIMIT 1)"
             )
+            if cambio.rowcount:
+                self._cambiar_version()
+            return bool(cambio.rowcount)
 
-    def responder(self, persona_id: int, acepta: bool) -> None:
-        """Anota la respuesta. Ignora a quien ya no tiene la propuesta, por ejemplo con un doble clic."""
+    def responder(self, persona_id: int, acepta: bool) -> bool:
+        """Anota la respuesta de quien tiene la propuesta. Si no puede, propone a la persona siguiente."""
         with self.cerrojo:
             with self.conn:
                 cambio = self.conn.execute(
                     "UPDATE personas SET situacion = ? WHERE id = ? AND situacion = 'propuesta'",
                     ("acepta" if acepta else "no puede", persona_id),
                 )
-            if cambio.rowcount and not acepta:
-                self.proponer()
+            if cambio.rowcount:
+                self._cambiar_version()
+                if not acepta:
+                    self.proponer()
+            return bool(cambio.rowcount)
