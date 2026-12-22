@@ -378,6 +378,9 @@ def pantalla_presupuestos(
     tira = _tira_guardado(por_id.get(de), hoy, mensaje == "doble") if mensaje in ("guardada", "doble") else _tira(mensaje, demo)
 
     clase = "tiro" if personajes else "tiro sin-personajes"
+    if mensaje == "cancelado":
+        # Sin texto en la pantalla: solo alarga la pausa de los botones.
+        clase += " cancelado"
     titulo = "Presupuestos por llamar"
     ring = '<span class="ring" aria-hidden="true"><i></i><i></i><i></i></span>'
     total = _esc(euros(sum(f["importe"] for f in abiertos)))
@@ -395,9 +398,9 @@ def pantalla_presupuestos(
         hoja = _hoja("Al día", _todo_hecho(cerrados), tira)
     elif fila["id"] == anotar:
         clase, titulo = clase + " anotar", "Elegir el día"
-        cancelar = f"/presupuestos?{'corregir' if corrige else 'ver'}={fila['id']}"
+        cancelar = f"/presupuestos?{'corregir' if corrige else 'ver'}={fila['id']}&amp;mensaje=cancelado"
         if es_primera and not corrige and fila["grupo"] != "Más adelante":
-            cancelar = "/presupuestos"
+            cancelar = "/presupuestos?mensaje=cancelado"
         calendario = _imagen("/img/objeto-calendario.webp", 420, 342, "calendario")
         escena = _escena(f"¿Cuándo vuelves a<br> llamar a {_junto(fila['nombre'])}?", "", calendario, personajes)
         # El motivo va junto al campo, para que se vea también en una pantalla pequeña.

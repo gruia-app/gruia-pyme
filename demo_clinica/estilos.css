@@ -630,13 +630,15 @@ picture.fondo img {
   display: none;
 }
 
-/* Una pantalla que vuelve a un mensaje o a una casilla solo se mueve si no se ve */
+/* Si el mensaje está en la primera pantalla, la página se queda arriba */
 #mensaje {
   scroll-margin-top: 100vh;
 }
 
+/* Al volver a una casilla, la lista entera queda a la vista y su final, junto al borde de abajo.
+   La página se mueve si hace falta. Para siempre en el mismo sitio, sea cual sea la casilla. */
 .permiso {
-  scroll-margin-top: calc(100vh - 50px);
+  scroll-margin-top: calc(100svh - var(--u) * 84);
 }
 
 /* ---------- Presupuestos: elegir el día ---------- */
@@ -1661,6 +1663,11 @@ picture.fondo img {
   --calma: 2s;
 }
 
+/* Los papeles quedan donde estaba «Cancelar»: al volver esperan más, por si se pulsa varias veces */
+.cancelado .papel {
+  --calma: 2s;
+}
+
 /* Marcar una casilla no cambia de paso: la entrada no se repite */
 .cami:has(.permiso:target) :is(.vista, .hoja, .agenda, .espera) *,
 .cami:has(.permiso:target) :is(.vista, .hoja, .agenda, .espera) *::before,
@@ -2424,9 +2431,11 @@ picture.fondo img {
     font-size: 14.5px;
   }
 
+  /* Aquí la lista va hacia abajo: cada casilla deja sitio a las filas de 66 px que tiene debajo */
   .permiso {
     width: auto;
     margin: 0 -8px 0 0;
+    scroll-margin-top: max(0px, 100svh - 70px - (4 - var(--n, 0)) * 66px);
     padding: 0 8px;
     font-size: 14.5px;
   }

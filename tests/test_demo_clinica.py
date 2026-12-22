@@ -13,10 +13,12 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 import urllib.request
 
+from demo_clinica.__main__ import main
 from demo_clinica.estado import (
     PRESUPUESTOS, SEGUNDOS_OTRA_LLAMADA, TEXTO_AVISO, Demo, es_laborable, mover_laborables, siguiente_laborable, viernes_santo,
 )
@@ -301,7 +303,7 @@ class PresupuestosTests(unittest.TestCase):
         self.assertEqual(lista(pagina), [ANDRES, CARMEN, MARTA, JAVIER, NURIA])
         # Quien quiera adelantar una llamada abre su hoja.
         self.assertEqual(titular(pantalla_presupuestos(demo, ver=ANDRES)), "Llama a Andrés V.")
-        self.assertIn(f'href="/presupuestos?ver={ANDRES}">Cancelar', pantalla_presupuestos(demo, anotar=ANDRES))
+        self.assertIn(f'href="/presupuestos?ver={ANDRES}&amp;mensaje=cancelado">Cancelar', pantalla_presupuestos(demo, anotar=ANDRES))
 
     def test_empezar_de_nuevo_solo_se_dice_si_nada_ha_cambiado(self) -> None:
         for cambiar in (lambda d: d.anotar_llamada(ANDRES, "pide cita"), lambda d: d.proponer(), lambda d: permiso(d, ROSA)):
@@ -684,9 +686,14 @@ class EstilosTests(unittest.TestCase):
         css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         self.reglas = [({s.strip() for s in selectores.split(",")}, dentro) for selectores, dentro in re.findall(r"([^{}]+)\{([^{}]*)\}", css)]
 
-    def test_un_permiso_no_mueve_la_pagina_si_ya_se_ve(self) -> None:
-        margenes = [dentro.strip() for selectores, dentro in self.reglas if ".permiso" in selectores and "scroll-margin" in dentro]
-        self.assertEqual(margenes, ["scroll-margin-top: calc(100vh - 50px);"])
+    def test_al_volver_a_un_permiso_se_ve_la_lista_entera(self) -> None:
+        margenes = [re.search(r"scroll-margin-top: (.*);", dentro).group(1) for selectores, dentro in self.reglas if ".permiso" in selectores and "scroll-margin" in dentro]
+        self.assertEqual(margenes, ["calc(100svh - var(--u) * 84)", "max(0px, 100svh - 70px - (4 - var(--n, 0)) * 66px)"])
+        # La segunda cuenta con el alto de cada fila y con su número, de 0 a 4.
+        filas = [dentro for selectores, dentro in self.reglas if ".espera li" in selectores]
+        self.assertTrue(any("height: 66px;" in dentro for dentro in filas))
+        for n in range(1, 5):
+            self.assertIn(({f".espera li:nth-child({n + 1})"}, f" --n: {n}; "), self.reglas)
 
     def test_lo_recien_abierto_no_recoge_el_segundo_golpe(self) -> None:
         # Con y sin movimiento reducido.
@@ -700,6 +707,20 @@ class EstilosTests(unittest.TestCase):
     def test_volver_a_llamar_espera_lo_mismo_que_el_servidor(self) -> None:
         esperas = [dentro.strip() for selectores, dentro in self.reglas if ".hoja:has(.guardado) a.papel" in selectores]
         self.assertEqual(esperas, [f"--calma: {SEGUNDOS_OTRA_LLAMADA:g}s;"])
+
+    def test_tras_cancelar_los_papeles_esperan_mas(self) -> None:
+        demo = nueva_demo()
+        for enlace, datos in (
+            ("/presupuestos?mensaje=cancelado", {"anotar": ANDRES, "mensaje": "fecha"}),
+            (f"/presupuestos?ver={CARMEN}&amp;mensaje=cancelado", {"anotar": CARMEN}),
+            (f"/presupuestos?corregir={ELENA}&amp;mensaje=cancelado", {"anotar": ELENA, "corregir": ELENA}),
+        ):
+            self.assertIn(f'href="{enlace}">Cancelar', pantalla_presupuestos(demo, **datos))
+        cancelada, normal = pantalla_presupuestos(demo, mensaje="cancelado"), pantalla_presupuestos(demo)
+        self.assertIn('<body class="tiro sin-personajes cancelado">', cancelada)
+        # La pausa es lo único que cambia.
+        self.assertEqual(cancelada.replace(" cancelado", ""), normal)
+        self.assertEqual([dentro.strip() for selectores, dentro in self.reglas if ".cancelado .papel" in selectores], ["--calma: 2s;"])
 
 
 class RecorridoHttpTests(unittest.TestCase):
@@ -903,7 +924,7 @@ class RecorridoHttpTests(unittest.TestCase):
         for ruta in ("/personajes/LICENCIA.md", "/personajes/licencia.md", "/personajes/LICENCIA", "/personajes/"):
             self.assertEqual(self.pedir_crudo("GET", ruta)[0], 404, ruta)
 
-    @unittest.skipUnless(PERSONAJES.is_dir(), "La carpeta de los personajes se puede borrar")
+    @unittest.skipUnless(all((PERSONAJES / f"{n}.webp").is_file() for n in IMAGENES_PERSONAJES), "Falta alguna imagen de los personajes: se pueden borrar")
     def test_los_personajes_van_con_su_licencia(self) -> None:
         self.assertIn("todos los derechos reservados", (PERSONAJES / "LICENCIA.md").read_text(encoding="utf-8").lower())
         for nombre in IMAGENES_PERSONAJES:
@@ -911,6 +932,18 @@ class RecorridoHttpTests(unittest.TestCase):
             self.assertEqual((datos[:4], datos[8:12]), (b"RIFF", b"WEBP"))
             for metadatos in (b"EXIF", b"XMP ", b"ICCP"):
                 self.assertNotIn(metadatos, datos)
+
+
+class ArranqueTests(unittest.TestCase):
+    def test_un_puerto_ocupado_propone_otro(self) -> None:
+        for puerto, otro in ((8791, 8792), (8792, 8793)):
+            for sistema, orden in (("nt", "python"), ("posix", "python3")):
+                salida = io.StringIO()
+                with self.subTest(puerto=puerto, sistema=sistema), contextlib.redirect_stderr(salida):
+                    with mock.patch("demo_clinica.__main__.crear_servidor", side_effect=OSError), mock.patch("demo_clinica.__main__.os") as os_falso:
+                        os_falso.name = sistema
+                        self.assertEqual(main(["--puerto", str(puerto)]), 1)
+                    self.assertIn(f"el puerto {puerto}. Prueba con otro: {orden} -m demo_clinica --puerto {otro}\n", salida.getvalue())
 
 
 class ConexionCortadaTests(unittest.TestCase):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from demo_clinica.servidor import DIRECCION, crear_servidor
@@ -15,7 +16,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         servidor = crear_servidor(puerto)
     except (OSError, OverflowError):
-        print(f"No se puede usar el puerto {puerto}. Prueba con otro: python3 -m demo_clinica --puerto 8792", file=sys.stderr)
+        orden, otro = "python" if os.name == "nt" else "python3", 8793 if puerto == 8792 else 8792
+        print(f"No se puede usar el puerto {puerto}. Prueba con otro: {orden} -m demo_clinica --puerto {otro}", file=sys.stderr)
         return 1
     print(f"Abre http://{DIRECCION}:{servidor.server_address[1]}/ en el navegador. Para cerrar, pulsa Ctrl+C.", flush=True)
     try:

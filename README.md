@@ -3,7 +3,7 @@
 Cimientos open-source solidos para que cualquier empresa pequena o mediana instale herramientas operativas en su propio ordenador en minutos, usando **Claude**, **Grok**, **Codex** o un solo comando, **sin suscripciones ni dependencias externas**.
 
 - **Licencia 100% libre (MIT)**: úsalo, adáptalo y consérvalo para siempre en tu empresa.
-- **Única excepción**: los personajes de la demostración para clínicas son de Gruia y no van con la licencia MIT. Lee [su licencia](demo_clinica/personajes/LICENCIA.md).
+- **Dos excepciones, en la demostración para clínicas**: los personajes son de Gruia y no van con la licencia MIT. Lee [su licencia](demo_clinica/personajes/LICENCIA.md). Las letras Bricolage Grotesque e Inter llevan licencia OFL, con su texto en [`demo_clinica/fuentes/`](demo_clinica/fuentes/).
 - **Datos en tu ordenador**: base de datos SQLite en un solo fichero (`data/gruia_pyme.db`), copias automáticas en un clic (`backups/`), exportación limpia a Excel/CSV protegida contra fórmulas maliciosas y registro de auditoría.
 - **Sin riesgo ni envíos por su cuenta**: prepara mensajes listos para revisar en WhatsApp o correo antes de enviar nada.
 
@@ -26,6 +26,8 @@ python3 cli.py init && python3 -m unittest discover -s tests -v && python3 run.p
 En Windows PowerShell también puedes ejecutar: `./scripts/install.ps1` y luego `python run.py`.
 
 Abre en tu navegador: `http://127.0.0.1:8787/`
+
+**Demostración para clínicas**: dos pantallas con datos inventados. Solo hace falta Python. Lee [cómo abrirla](demo_clinica/README.md).
 
 ## Módulos incluidos por sector
 
