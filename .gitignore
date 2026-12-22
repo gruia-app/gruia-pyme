@@ -10,3 +10,4 @@ data/*.db-*
 backups/*.db
 backups/*.sqlite
 .DS_Store
+demo_clinica/personajes/

@@ -12,42 +12,83 @@ from typing import Callable
 CLINICA = "Clínica de ejemplo"
 TEXTO_AVISO = "Hay una hora libre el {fecha} a las {hora} en {clínica}. Responde si la quieres."
 
-ESTADOS_ABIERTOS = ("por llamar", "sin respuesta", "volver a llamar")
-ESTADOS_CERRADOS = ("pide cita", "no le interesa")
 RESULTADOS = ("sin respuesta", "volver a llamar", "pide cita", "no le interesa")
-# En la pantalla del hueco, un clic que llega antes de este tiempo es el segundo golpe de un doble clic.
+ESTADOS_CERRADOS = ("pide cita", "no le interesa")
+GRUPOS = ("Atrasada", "Hoy", "Sin fecha", "Más adelante")
+# Un clic que llega antes de este tiempo tras un cambio es el segundo golpe de un doble clic.
 SEGUNDOS_DOBLE_CLIC = 1.0
+# Tras anotar una llamada, los botones de la persona siguiente quedan en el mismo sitio: el margen es mayor.
+SEGUNDOS_OTRA_LLAMADA = 2.0
+# «Otro día» admite fechas hasta este plazo: medio año, para que un día y su mes solo puedan ser de un año.
+DIAS_MAXIMOS = 182
+
+HORAS = ("9:30", "10:30", "11:30", "12:30", "16:00", "17:00", "18:00")
+HORA_LIBRE, GABINETE_LIBRE = "11:30", 3
+# Una fila por gabinete. None es la hora libre.
+CITAS = (
+    ("Alba C.", "Luis T.", "Eva G.", "Julia N.", "Paula I.", "Víctor L.", "Noa F."),
+    ("Hugo N.", "Irene F.", "Sofía E.", "Raúl M.", "Jorge Q.", "Olga N.", "Leo E."),
+    ("Bea H.", "Dani R.", None, "Óscar D.", "Rubén D.", "Julio M.", "Sara S."),
+)
 
 ESQUEMA = """
+DROP TABLE IF EXISTS llamadas;
 DROP TABLE IF EXISTS presupuestos;
 DROP TABLE IF EXISTS personas;
 DROP TABLE IF EXISTS hueco;
-CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, entregado TEXT, ultimo TEXT, proxima TEXT, importe INTEGER, estado TEXT);
-CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera');
-CREATE TABLE hueco (fecha TEXT, hora TEXT, clinica TEXT);
+CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, importe INTEGER, entregado TEXT, version TEXT, anotado TEXT);
+CREATE TABLE llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, presupuesto INTEGER, fecha TEXT, resultado TEXT, proxima TEXT);
+CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT);
+CREATE TABLE hueco (fecha TEXT, hora TEXT, gabinete INTEGER, clinica TEXT, alterna INTEGER DEFAULT 0);
 """
 
-# Días respecto a hoy: entrega, último intento y próxima llamada. Después, importe y estado.
+# Las fechas son días laborables respecto a hoy: -1 es el anterior y 1 es el siguiente.
+# Nombre, importe, entrega y última llamada, si la hay: fecha, resultado y próxima.
 PRESUPUESTOS = (
-    (-23, None, None, 1840, "por llamar"),
-    (-19, -5, 0, 620, "sin respuesta"),
-    (-16, None, None, 2950, "por llamar"),
-    (-12, -8, -1, 1175, "volver a llamar"),
-    (-9, None, None, 480, "por llamar"),
-    (-6, -2, 6, 3260, "volver a llamar"),
-    (-20, -4, None, 890, "pide cita"),
-    (-14, -7, None, 2100, "no le interesa"),
+    ("Andrés V.", 1175, -8, (-6, "volver a llamar", -1)),
+    ("Carmen T.", 620, -12, (-3, "sin respuesta", 0)),
+    ("Marta R.", 1840, -16, None),
+    ("Javier M.", 2950, -11, None),
+    ("Lucía P.", 480, -7, None),
+    ("Nuria B.", 3260, -4, (-2, "volver a llamar", 3)),
+    ("Elena C.", 890, -13, (-2, "pide cita", None)),
+    ("Sergio L.", 2100, -9, (-5, "no le interesa", None)),
 )
-# Días que lleva cada persona en la lista de espera y si ha dado permiso para avisarle.
-PERSONAS = ((-31, 0), (-26, 1), (-18, 1), (-11, 0), (-7, 1))
+# Nombre, día en que se apuntó y si ha dado permiso para avisarle.
+PERSONAS = (("Rosa G.", -21, 0), ("Pablo S.", -17, 1), ("Inés M.", -11, 1), ("Tomás H.", -7, 0), ("Clara V.", -5, 1))
+
+FESTIVOS_FIJOS = {(1, 1), (1, 6), (5, 1), (8, 15), (10, 12), (11, 1), (12, 6), (12, 8), (12, 25)}
+
+
+def viernes_santo(anio: int) -> date:
+    """Dos días antes del Domingo de Pascua, con el cálculo gregoriano de siempre."""
+    a, b, c = anio % 19, anio // 100, anio % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    s = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * s) // 451
+    mes, dia = divmod(h + s - 7 * m + 114, 31)
+    return date(anio, mes, dia + 1) - timedelta(days=2)
+
+
+def es_laborable(dia: date) -> bool:
+    """De lunes a viernes, sin los festivos nacionales. No conoce los autonómicos ni los locales."""
+    return dia.weekday() < 5 and (dia.month, dia.day) not in FESTIVOS_FIJOS and dia != viernes_santo(dia.year)
+
+
+def mover_laborables(dia: date, pasos: int) -> date:
+    """Avanza o retrocede días laborables. Con 0, devuelve ese día o, si no se trabaja, el siguiente."""
+    if not pasos:
+        return dia if es_laborable(dia) else mover_laborables(dia, 1)
+    sentido = timedelta(days=1 if pasos > 0 else -1)
+    for _ in range(abs(pasos)):
+        dia += sentido
+        while not es_laborable(dia):
+            dia += sentido
+    return dia
 
 
 def siguiente_laborable(dia: date) -> date:
-    """Devuelve el siguiente día de lunes a viernes. No conoce los festivos."""
-    dia += timedelta(days=1)
-    while dia.weekday() > 4:
-        dia += timedelta(days=1)
-    return dia
+    return mover_laborables(dia, 1)
 
 
 class Demo:
@@ -61,65 +102,148 @@ class Demo:
         self.conn.row_factory = sqlite3.Row
         self.reiniciar()
 
+    def cerrar(self) -> None:
+        """Suelta los datos. Después no se puede usar."""
+        with self.cerrojo:
+            self.conn.close()
+
     def reiniciar(self) -> None:
         """Vuelve a los datos inventados del principio."""
         hoy = self.hoy()
 
-        def fecha(dias: int | None) -> str | None:
-            return None if dias is None else (hoy + timedelta(days=dias)).isoformat()
+        def fecha(pasos: int | None) -> str | None:
+            return None if pasos is None else mover_laborables(hoy, pasos).isoformat()
 
         with self.cerrojo, self.conn:
             self.conn.executescript(ESQUEMA)
-            self.conn.executemany(
-                "INSERT INTO presupuestos (nombre, entregado, ultimo, proxima, importe, estado) VALUES (?, ?, ?, ?, ?, ?)",
-                [
-                    (f"Paciente ejemplo {n}", fecha(entrega), fecha(ultimo), fecha(proxima), importe, estado)
-                    for n, (entrega, ultimo, proxima, importe, estado) in enumerate(PRESUPUESTOS, 1)
-                ],
+            for n, (nombre, importe, entrega, llamada) in enumerate(PRESUPUESTOS, 1):
+                self.conn.execute(
+                    "INSERT INTO presupuestos VALUES (?, ?, ?, ?, ?, NULL)", (n, nombre, importe, fecha(entrega), secrets.token_hex(4))
+                )
+                if llamada:
+                    self._guardar_llamada(n, fecha(llamada[0]), llamada[1], fecha(llamada[2]))
+            for nombre, apuntada, permiso in PERSONAS:
+                self.conn.execute(
+                    "INSERT INTO personas (nombre, apuntada, permiso, version) VALUES (?, ?, ?, ?)",
+                    (nombre, fecha(apuntada), permiso, secrets.token_hex(4)),
+                )
+            self.conn.execute(
+                "INSERT INTO hueco (fecha, hora, gabinete, clinica) VALUES (?, ?, ?, ?)",
+                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, GABINETE_LIBRE, CLINICA),
             )
-            self.conn.executemany(
-                "INSERT INTO personas (nombre, apuntada, permiso) VALUES (?, ?, ?)",
-                [
-                    (f"Paciente ejemplo {n}", fecha(dias), permiso)
-                    for n, (dias, permiso) in enumerate(PERSONAS, len(PRESUPUESTOS) + 1)
-                ],
-            )
-            self.conn.execute("INSERT INTO hueco VALUES (?, ?, ?)", (siguiente_laborable(hoy).isoformat(), "11:30", CLINICA))
+            self.ultimo_envio: tuple | None = None
+            self.ultimo_clic: tuple | None = None
+            self.llamada_en = self.reloj()
             self._cambiar_version()
-
-    def _cambiar_version(self) -> None:
-        """Marca que el hueco o su lista han cambiado. Así se reconocen una pestaña antigua y un doble clic."""
-        self.version = secrets.token_hex(4)
-        self.cambio_en = self.reloj()
+            self.sin_cambios = True
 
     # Presupuestos por llamar
 
+    def _guardar_llamada(self, presupuesto_id: int, fecha: str | None, resultado: str, proxima: str | None) -> None:
+        self.conn.execute(
+            "INSERT INTO llamadas (presupuesto, fecha, resultado, proxima) VALUES (?, ?, ?, ?)",
+            (presupuesto_id, fecha, resultado, proxima),
+        )
+
     def presupuestos(self) -> list[dict]:
-        """Lista ordenada: primero quien lleva más días sin una llamada."""
+        """Los presupuestos en el orden de llamada y, al final, los que ya tienen respuesta."""
         with self.cerrojo:
             filas = [dict(f) for f in self.conn.execute("SELECT * FROM presupuestos ORDER BY id")]
+            llamadas = [dict(f) for f in self.conn.execute("SELECT * FROM llamadas ORDER BY id")]
+            hoy = self.hoy()
         for fila in filas:
-            fila["dias"] = (self.hoy() - date.fromisoformat(fila["ultimo"] or fila["entregado"])).days
-        return sorted(filas, key=lambda f: -f["dias"])
+            fila["llamadas"] = [ll for ll in llamadas if ll["presupuesto"] == fila["id"]]
+            ultima = fila["llamadas"][-1] if fila["llamadas"] else {"id": 0, "fecha": None, "resultado": "por llamar", "proxima": None}
+            fila.update(estado=ultima["resultado"], ultimo=ultima["fecha"], proxima=ultima["proxima"], turno=ultima["id"])
+            fila["cerrado"] = fila["estado"] in ESTADOS_CERRADOS
+            fila["corregible"] = fila["cerrado"] or fila["anotado"] == hoy.isoformat()
+            fila["dias"] = (hoy - date.fromisoformat(fila["ultimo"] or fila["entregado"])).days
+            if fila["proxima"]:
+                proxima = date.fromisoformat(fila["proxima"])
+                fila["grupo"] = "Hoy" if proxima == hoy else "Atrasada" if proxima < hoy else "Más adelante"
+            else:
+                fila["grupo"] = None if fila["cerrado"] else "Sin fecha"
+        abiertos = [f for f in filas if not f["cerrado"]]
+        # Con fecha, manda la fecha. Sin fecha, primero quien lleva más días sin una llamada.
+        abiertos.sort(key=lambda f: (GRUPOS.index(f["grupo"]), f["proxima"] or "", 0 if f["proxima"] else -f["dias"], f["turno"], f["id"]))
+        cerrados = sorted((f for f in filas if f["cerrado"]), key=lambda f: (f["ultimo"], f["turno"]), reverse=True)
+        return abiertos + cerrados
 
-    def anotar_llamada(self, presupuesto_id: int, resultado: str, proxima: str = "") -> None:
-        """Guarda la llamada de hoy. Lanza ValueError si el resultado o la fecha no valen."""
+    def presupuesto(self, presupuesto_id: int) -> dict | None:
+        return next((f for f in self.presupuestos() if f["id"] == presupuesto_id), None)
+
+    def dias_para_elegir(self) -> list[date]:
+        """Los cuatro días laborables siguientes."""
+        return [mover_laborables(self.hoy(), n) for n in range(1, 5)]
+
+    def _proxima(self, resultado: str, dia: str) -> str | None:
+        """Comprueba la próxima llamada. Lanza ValueError con la clave del mensaje que explica el fallo."""
         if resultado not in RESULTADOS:
             raise ValueError("resultado")
-        dia = None
-        if resultado in ESTADOS_ABIERTOS:
-            dia = date.fromisoformat(proxima) if proxima else siguiente_laborable(self.hoy())
-            if dia < self.hoy():
-                raise ValueError("fecha")
+        if resultado in ESTADOS_CERRADOS:
+            return None
+        if resultado == "sin respuesta":
+            return siguiente_laborable(self.hoy()).isoformat()
+        if not dia:
+            raise ValueError("dia")
+        try:
+            proxima = date.fromisoformat(dia)
+        except ValueError:
+            raise ValueError("fecha") from None
+        if not 0 <= (proxima - self.hoy()).days <= DIAS_MAXIMOS or not es_laborable(proxima):
+            raise ValueError("fecha")
+        return proxima.isoformat()
+
+    def anotar_llamada(self, presupuesto_id: int, resultado: str, dia: str = "", corrige: bool = False) -> None:
+        """Guarda la llamada de hoy. Al corregir, sustituye la última llamada y conserva su fecha.
+
+        Quien ya ha respondido no recibe más llamadas: lo que se anota en su hoja siempre corrige.
+        """
+        fecha = hoy = self.hoy().isoformat()
         with self.cerrojo, self.conn:
-            cambio = self.conn.execute(
-                "UPDATE presupuestos SET estado = ?, ultimo = ?, proxima = ? WHERE id = ?",
-                (resultado, self.hoy().isoformat(), dia and dia.isoformat(), presupuesto_id),
+            proxima = self._proxima(resultado, dia)
+            fila = self.presupuesto(presupuesto_id)
+            if not fila:
+                raise ValueError("resultado")
+            if fila["cerrado"] or (corrige and fila["corregible"]):
+                fecha = fila["ultimo"]
+                self.conn.execute("DELETE FROM llamadas WHERE id = ?", (fila["turno"],))
+            self.conn.execute(
+                "UPDATE presupuestos SET version = ?, anotado = ? WHERE id = ?", (secrets.token_hex(4), hoy, presupuesto_id)
             )
-        if not cambio.rowcount:
-            raise ValueError("presupuesto")
+            self._guardar_llamada(presupuesto_id, fecha, resultado, proxima)
+            self.sin_cambios = False
+
+    def enviar_llamada(self, presupuesto_id: int, resultado: str, dia: str, version: str, corrige: bool = False) -> tuple[str, int]:
+        """Aplica un envío de la pantalla. Devuelve la clave de su mensaje y la persona de la que habla.
+
+        «guardada»: queda anotado, también si es el mismo envío repetido.
+        «doble»: es el segundo golpe de un doble clic y ha caído en otra persona. No guarda nada.
+        «cambio»: la página era antigua. No guarda nada.
+        """
+        envio = (presupuesto_id, resultado, dia, version)
+        with self.cerrojo:
+            reciente = self.reloj() - self.llamada_en < SEGUNDOS_OTRA_LLAMADA
+            if reciente and envio == self.ultimo_envio:
+                return "guardada", presupuesto_id
+            fila = self.presupuesto(presupuesto_id)
+            if not fila or fila["version"] != version:
+                return "cambio", presupuesto_id
+            if reciente:
+                return ("doble", self.ultimo_envio[0]) if self.ultimo_envio else ("cambio", presupuesto_id)
+            self.anotar_llamada(presupuesto_id, resultado, dia, corrige)
+            self.ultimo_envio, self.llamada_en = envio, self.reloj()
+            return "guardada", presupuesto_id
 
     # Hueco y lista de espera
+
+    def _cambiar_version(self, persona_id: int = 0) -> None:
+        """Marca que el hueco o su lista han cambiado. Así se reconocen una pestaña antigua y un doble clic."""
+        self.version = secrets.token_hex(4)
+        self.cambio_en = self.reloj()
+        self.sin_cambios = False
+        if persona_id:
+            self.conn.execute("UPDATE personas SET version = ? WHERE id = ?", (secrets.token_hex(4), persona_id))
 
     def hueco(self) -> dict:
         """Devuelve el hueco, la lista por orden de llegada y la persona elegida, si la hay."""
@@ -129,23 +253,39 @@ class Demo:
         datos["personas"] = personas
         datos["propuesta"] = next((p for p in personas if p["situacion"] == "propuesta"), None)
         datos["aceptada"] = next((p for p in personas if p["situacion"] == "acepta"), None)
+        datos["siguiente"] = next((p for p in personas if p["situacion"] == "espera" and p["permiso"]), None)
         datos["en_espera"] = any(p["situacion"] == "espera" for p in personas)
-        datos["quedan"] = any(p["situacion"] == "espera" and p["permiso"] for p in personas)
+        datos["han_dicho_no"] = any(p["situacion"] == "no puede" for p in personas)
         return datos
 
     def pulsar(self, accion: str, persona_id: int, version: str) -> bool:
-        """Aplica un clic de la pantalla del hueco. Devuelve False si no cuenta y no guarda nada."""
+        """Aplica un clic de la pantalla del hueco. Devuelve False si no cuenta y no guarda nada.
+
+        Un permiso lleva la versión de su persona: dos permisos seguidos de personas distintas se guardan.
+        Lo demás lleva la versión del hueco entero. Tras un permiso se puede proponer o responder enseguida:
+        esos botones están en otro sitio, así que no es un doble clic.
+        """
+        clic = (accion, persona_id, version)
+        permiso = accion in ("dar-permiso", "quitar-permiso")
         with self.cerrojo:
             if self.reloj() - self.cambio_en < SEGUNDOS_DOBLE_CLIC:
-                return False
-            if accion in ("dar-permiso", "quitar-permiso"):
-                # Solo toca a esa persona y dice el valor final: vale también desde una pestaña antigua.
-                return self.guardar_permiso(persona_id, accion == "dar-permiso")
-            if version != self.version:
-                return False
-            if accion == "proponer":
-                return self.proponer()
-            return accion in ("acepta", "no-puede") and self.responder(persona_id, accion == "acepta")
+                if clic == self.ultimo_clic:
+                    return True
+                anterior = self.ultimo_clic or ("", 0, "")
+                if not anterior[0].endswith("-permiso") or (permiso and anterior[1] == persona_id):
+                    return False
+            if permiso:
+                persona = next((p for p in self.hueco()["personas"] if p["id"] == persona_id), None)
+                hecho = bool(persona) and persona["version"] == version and self.guardar_permiso(persona_id, accion == "dar-permiso")
+            elif version != self.version:
+                hecho = False
+            elif accion == "proponer":
+                hecho = self.proponer()
+            else:
+                hecho = accion in ("acepta", "no-puede") and self.responder(persona_id, accion == "acepta")
+            if hecho:
+                self.ultimo_clic = clic
+            return hecho
 
     def guardar_permiso(self, persona_id: int, permiso: bool) -> bool:
         """Guarda el permiso de una persona que sigue en espera, mientras el hueco no esté cubierto."""
@@ -156,33 +296,31 @@ class Demo:
                 "UPDATE personas SET permiso = ? WHERE id = ? AND situacion = 'espera'", (int(permiso), persona_id)
             )
             if cambio.rowcount:
-                self._cambiar_version()
+                self._cambiar_version(persona_id)
             return bool(cambio.rowcount)
 
-    def proponer(self) -> bool:
+    def proponer(self, alterna: bool = False) -> bool:
         """Elige a la primera persona en espera con permiso, si nadie tiene ya el hueco."""
         with self.cerrojo, self.conn:
             actual = self.hueco()
-            if actual["propuesta"] or actual["aceptada"]:
+            elegida = actual["siguiente"]
+            if actual["propuesta"] or actual["aceptada"] or not elegida:
                 return False
-            cambio = self.conn.execute(
-                "UPDATE personas SET situacion = 'propuesta' WHERE id = "
-                "(SELECT id FROM personas WHERE situacion = 'espera' AND permiso = 1 ORDER BY apuntada, id LIMIT 1)"
-            )
-            if cambio.rowcount:
-                self._cambiar_version()
-            return bool(cambio.rowcount)
+            self.conn.execute("UPDATE personas SET situacion = 'propuesta' WHERE id = ?", (elegida["id"],))
+            self.conn.execute("UPDATE hueco SET alterna = ?", (int(alterna),))
+            self._cambiar_version(elegida["id"])
+            return True
 
     def responder(self, persona_id: int, acepta: bool) -> bool:
         """Anota la respuesta de quien tiene la propuesta. Si no puede, propone a la persona siguiente."""
-        with self.cerrojo:
-            with self.conn:
-                cambio = self.conn.execute(
-                    "UPDATE personas SET situacion = ? WHERE id = ? AND situacion = 'propuesta'",
-                    ("acepta" if acepta else "no puede", persona_id),
-                )
+        with self.cerrojo, self.conn:
+            cambio = self.conn.execute(
+                "UPDATE personas SET situacion = ? WHERE id = ? AND situacion = 'propuesta'",
+                ("acepta" if acepta else "no puede", persona_id),
+            )
             if cambio.rowcount:
-                self._cambiar_version()
+                self._cambiar_version(persona_id)
                 if not acepta:
-                    self.proponer()
+                    # Los botones cambian de sitio con cada persona.
+                    self.proponer(alterna=not self.hueco()["alterna"])
             return bool(cambio.rowcount)
