@@ -1,0 +1,155 @@
+"""Datos inventados y reglas de las dos pantallas. Todo vive en memoria y se pierde al cerrar."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+import sqlite3
+import threading
+from typing import Callable
+
+CLINICA = "Clínica de ejemplo"
+TEXTO_AVISO = "Hay una hora libre el {fecha} a las {hora} en {clínica}. Responde si la quieres."
+
+ESTADOS_ABIERTOS = ("por llamar", "sin respuesta", "volver a llamar")
+ESTADOS_CERRADOS = ("pide cita", "no le interesa")
+RESULTADOS = ("sin respuesta", "volver a llamar", "pide cita", "no le interesa")
+
+ESQUEMA = """
+DROP TABLE IF EXISTS presupuestos;
+DROP TABLE IF EXISTS personas;
+DROP TABLE IF EXISTS hueco;
+CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, entregado TEXT, ultimo TEXT, proxima TEXT, importe INTEGER, estado TEXT);
+CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera');
+CREATE TABLE hueco (fecha TEXT, hora TEXT, clinica TEXT);
+"""
+
+# Días respecto a hoy: entrega, último intento y próxima llamada. Después, importe y estado.
+PRESUPUESTOS = (
+    (-23, None, None, 1840, "por llamar"),
+    (-19, -5, 0, 620, "sin respuesta"),
+    (-16, None, None, 2950, "por llamar"),
+    (-12, -8, -1, 1175, "volver a llamar"),
+    (-9, None, None, 480, "por llamar"),
+    (-6, -2, 6, 3260, "volver a llamar"),
+    (-20, -4, None, 890, "pide cita"),
+    (-14, -7, None, 2100, "no le interesa"),
+)
+# Días que lleva cada persona en la lista de espera y si ha dado permiso para avisarle.
+PERSONAS = ((-31, 0), (-26, 1), (-18, 1), (-11, 0), (-7, 1))
+
+
+def siguiente_laborable(dia: date) -> date:
+    """Devuelve el siguiente día de lunes a viernes. No conoce los festivos."""
+    dia += timedelta(days=1)
+    while dia.weekday() > 4:
+        dia += timedelta(days=1)
+    return dia
+
+
+class Demo:
+    """Estado compartido de la demostración, con un cerrojo porque el servidor usa hilos."""
+
+    def __init__(self, hoy: Callable[[], date] = date.today):
+        self.hoy = hoy
+        self.cerrojo = threading.RLock()
+        self.conn = sqlite3.connect(":memory:", check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.reiniciar()
+
+    def reiniciar(self) -> None:
+        """Vuelve a los datos inventados del principio."""
+        hoy = self.hoy()
+
+        def fecha(dias: int | None) -> str | None:
+            return None if dias is None else (hoy + timedelta(days=dias)).isoformat()
+
+        with self.cerrojo, self.conn:
+            self.conn.executescript(ESQUEMA)
+            self.conn.executemany(
+                "INSERT INTO presupuestos (nombre, entregado, ultimo, proxima, importe, estado) VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (f"Paciente ejemplo {n}", fecha(entrega), fecha(ultimo), fecha(proxima), importe, estado)
+                    for n, (entrega, ultimo, proxima, importe, estado) in enumerate(PRESUPUESTOS, 1)
+                ],
+            )
+            self.conn.executemany(
+                "INSERT INTO personas (nombre, apuntada, permiso) VALUES (?, ?, ?)",
+                [
+                    (f"Paciente ejemplo {n}", fecha(dias), permiso)
+                    for n, (dias, permiso) in enumerate(PERSONAS, len(PRESUPUESTOS) + 1)
+                ],
+            )
+            self.conn.execute("INSERT INTO hueco VALUES (?, ?, ?)", (siguiente_laborable(hoy).isoformat(), "11:30", CLINICA))
+
+    # Presupuestos por llamar
+
+    def presupuestos(self) -> list[dict]:
+        """Lista ordenada: primero quien lleva más días sin una llamada."""
+        with self.cerrojo:
+            filas = [dict(f) for f in self.conn.execute("SELECT * FROM presupuestos ORDER BY id")]
+        for fila in filas:
+            fila["dias"] = (self.hoy() - date.fromisoformat(fila["ultimo"] or fila["entregado"])).days
+        return sorted(filas, key=lambda f: -f["dias"])
+
+    def anotar_llamada(self, presupuesto_id: int, resultado: str, proxima: str = "") -> None:
+        """Guarda la llamada de hoy. Lanza ValueError si el resultado o la fecha no valen."""
+        if resultado not in RESULTADOS:
+            raise ValueError("resultado")
+        dia = None
+        if resultado in ESTADOS_ABIERTOS:
+            dia = date.fromisoformat(proxima) if proxima else siguiente_laborable(self.hoy())
+            if dia < self.hoy():
+                raise ValueError("fecha")
+        with self.cerrojo, self.conn:
+            cambio = self.conn.execute(
+                "UPDATE presupuestos SET estado = ?, ultimo = ?, proxima = ? WHERE id = ?",
+                (resultado, self.hoy().isoformat(), dia and dia.isoformat(), presupuesto_id),
+            )
+        if not cambio.rowcount:
+            raise ValueError("presupuesto")
+
+    # Hueco y lista de espera
+
+    def hueco(self) -> dict:
+        """Devuelve el hueco, la lista por orden de llegada y la persona elegida, si la hay."""
+        with self.cerrojo:
+            datos = dict(self.conn.execute("SELECT * FROM hueco").fetchone())
+            personas = [dict(f) for f in self.conn.execute("SELECT * FROM personas ORDER BY apuntada, id")]
+        datos["personas"] = personas
+        datos["propuesta"] = next((p for p in personas if p["situacion"] == "propuesta"), None)
+        datos["aceptada"] = next((p for p in personas if p["situacion"] == "acepta"), None)
+        datos["quedan"] = any(p["situacion"] == "espera" and p["permiso"] for p in personas)
+        return datos
+
+    def guardar_permisos(self, con_permiso: set[int]) -> None:
+        """Guarda las casillas de quienes siguen en espera. Las demás ya no se tocan."""
+        with self.cerrojo, self.conn:
+            if self.hueco()["aceptada"]:
+                return
+            for persona in self.hueco()["personas"]:
+                if persona["situacion"] == "espera":
+                    self.conn.execute(
+                        "UPDATE personas SET permiso = ? WHERE id = ?", (int(persona["id"] in con_permiso), persona["id"])
+                    )
+
+    def proponer(self) -> None:
+        """Elige a la primera persona en espera con permiso, si nadie tiene ya el hueco."""
+        with self.cerrojo, self.conn:
+            actual = self.hueco()
+            if actual["propuesta"] or actual["aceptada"]:
+                return
+            self.conn.execute(
+                "UPDATE personas SET situacion = 'propuesta' WHERE id = "
+                "(SELECT id FROM personas WHERE situacion = 'espera' AND permiso = 1 ORDER BY apuntada, id LIMIT 1)"
+            )
+
+    def responder(self, persona_id: int, acepta: bool) -> None:
+        """Anota la respuesta. Ignora a quien ya no tiene la propuesta, por ejemplo con un doble clic."""
+        with self.cerrojo:
+            with self.conn:
+                cambio = self.conn.execute(
+                    "UPDATE personas SET situacion = ? WHERE id = ? AND situacion = 'propuesta'",
+                    ("acepta" if acepta else "no puede", persona_id),
+                )
+            if cambio.rowcount and not acepta:
+                self.proponer()

@@ -1,0 +1,31 @@
+"""Arranca la demostración con: python3 -m demo_clinica"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from demo_clinica.servidor import DIRECCION, crear_servidor
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="demo_clinica", description="Demostración para clínicas con datos inventados")
+    parser.add_argument("--puerto", type=int, default=8791, help="puerto local (8791 si no dices otro)")
+    puerto = parser.parse_args(argv).puerto
+    try:
+        servidor = crear_servidor(puerto)
+    except (OSError, OverflowError):
+        print(f"No se puede usar el puerto {puerto}. Prueba con otro: python3 -m demo_clinica --puerto 8792", file=sys.stderr)
+        return 1
+    print(f"Abre http://{DIRECCION}:{servidor.server_address[1]}/ en el navegador. Para cerrar, pulsa Ctrl+C.", flush=True)
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        servidor.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

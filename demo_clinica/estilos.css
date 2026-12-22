@@ -1,0 +1,100 @@
+:root { --tinta: #16211f; --suave: #4c5a57; --linea: #cfd8d5; --fondo: #fff; --tenue: #eff4f2; --marca: #0b5a50; --rotulo: #ffd84d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 1.0625rem/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+.ancho { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.solo-movil { display: none; }
+h1 { font-size: 2.25rem; line-height: 1.15; letter-spacing: -.02em; margin: 40px 0 8px; }
+h2 { font-size: 1.125rem; margin: 0 0 4px; }
+p { margin: 0; }
+:focus-visible { outline: 3px solid #1769e0; outline-offset: 2px; }
+
+header { position: sticky; top: 0; z-index: 1; background: var(--fondo); border-bottom: 1px solid var(--linea); }
+header .ancho { display: flex; align-items: center; gap: 32px; min-height: 64px; }
+.clinica { font-weight: 700; }
+nav { display: flex; gap: 24px; flex: 1; }
+nav a { color: var(--suave); text-decoration: none; padding: 19px 0 16px; border-bottom: 3px solid transparent; }
+nav a:hover { color: var(--tinta); }
+nav a[aria-current] { color: var(--tinta); font-weight: 600; border-color: var(--marca); }
+.rotulo { background: var(--rotulo); font-weight: 700; padding: 4px 10px; white-space: nowrap; }
+
+button, .boton { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid #7c8b87; border-radius: 6px; background: #fff; color: var(--tinta); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+button:hover, .boton:hover { background: var(--tenue); }
+.principal { background: var(--marca); border-color: var(--marca); color: #fff; }
+.principal:hover { background: #07443c; }
+.botones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.mensaje { margin: 12px 0; font-weight: 600; color: var(--marca); }
+.entrada { font-size: 1.1875rem; color: var(--suave); }
+.nota { color: var(--suave); font-size: 1rem; }
+.cuidado { margin: 24px 0 32px; padding: 14px 20px 14px 38px; background: var(--tenue); border-radius: 6px; font-weight: 600; }
+
+table { width: 100%; border-collapse: collapse; margin-bottom: 40px; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-size: 1.125rem; font-weight: 700; padding-bottom: 8px; }
+thead th { font-size: .9375rem; font-weight: 600; color: var(--suave); border-bottom: 2px solid var(--tinta); padding-bottom: 6px; }
+th, td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--linea); }
+tr[id] { scroll-margin-top: 150px; }
+tbody th, .importe { font-weight: 600; white-space: nowrap; }
+.importe { text-align: right; padding-right: 32px; }
+.dias { white-space: nowrap; }
+.dias b { display: inline-block; min-width: 1.2em; text-align: right; font-size: 1.625rem; line-height: 1; }
+.accion { text-align: right; padding-right: 0; white-space: nowrap; }
+.cerrados .dias b { font-size: inherit; font-weight: 400; }
+.anotar td { background: var(--tenue); padding: 20px 24px 24px; }
+fieldset { border: 0; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 28px; }
+legend { font-weight: 700; padding: 0 0 8px; }
+fieldset label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+input[type=radio], input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--marca); }
+.fecha { display: block; }
+.fecha input { display: block; min-height: 44px; margin-top: 4px; padding: 8px 12px; border: 1px solid #7c8b87; border-radius: 6px; background: #fff; font: inherit; }
+
+.dos { display: grid; grid-template-columns: 5fr 6fr; gap: 72px; margin: 24px 0 40px; }
+.cuando { margin-bottom: 20px; }
+.cuando span { display: block; font-size: 1.25rem; }
+.cuando b { display: block; font-size: 5.5rem; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.situacion { font-size: 1.375rem; font-weight: 700; }
+.cubierto { color: var(--marca); }
+.dos h2:not(:first-child) { margin-top: 36px; }
+blockquote { margin: 8px 0; padding: 16px 20px; background: var(--tenue); border-radius: 6px; font-size: 1.1875rem; }
+ol { list-style: none; margin: 16px 0 0; padding: 0; border-top: 2px solid var(--tinta); }
+ol li { display: flex; align-items: center; gap: 16px; padding: 12px; border-bottom: 1px solid var(--linea); }
+ol li.actual { background: var(--tenue); }
+ol .actual .turno { color: var(--marca); font-weight: 700; }
+.orden { width: 1.2em; font-size: 1.375rem; font-weight: 700; }
+ol div { flex: 1; }
+ol div > * { display: block; }
+ol div span { color: var(--suave); font-size: 1rem; }
+ol label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+
+footer { padding: 20px 0 32px; border-top: 1px solid var(--linea); color: var(--suave); }
+footer .ancho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+
+@media (max-width: 900px) {
+  .ancho { padding: 0 16px; }
+  .solo-movil { display: inline; }
+  h1 { font-size: 1.75rem; margin-top: 24px; }
+  header .ancho { flex-wrap: wrap; gap: 0 12px; padding-top: 8px; }
+  .clinica { flex: 1; }
+  nav { order: 3; flex: 0 0 100%; gap: 20px; }
+  nav a { padding: 10px 0 8px; font-size: 1rem; }
+  .cuidado { margin: 16px 0 24px; padding-right: 14px; }
+  table, tbody, caption { display: block; }
+  thead { display: none; }
+  tbody { border-top: 2px solid var(--tinta); }
+  tr[id] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; padding: 16px 0; border-bottom: 1px solid var(--linea); scroll-margin-top: 100px; }
+  tr[id] > * { padding: 0; border: 0; }
+  tr[id] > th { grid-area: 1 / 1 / 2 / 3; font-size: 1.125rem; }
+  tr[id] > .importe { grid-area: 1 / 3; font-size: 1.125rem; }
+  tr[id] > .dias { grid-area: 2 / 1 / 3 / 3; }
+  .dias b { min-width: 0; }
+  tr[id] > .estado { grid-area: 2 / 3; text-align: right; align-self: end; }
+  tr[id] > .accion { grid-area: 4 / 1 / 5 / 4; }
+  .accion .boton { width: 100%; }
+  [data-rotulo]::before { content: attr(data-rotulo); display: block; color: var(--suave); font-size: .875rem; }
+  .anotar, .anotar td { display: block; }
+  .anotar td { padding: 16px; }
+  fieldset { flex-direction: column; }
+  .dos { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .cuando b { font-size: 4.5rem; }
+  .botones > * { flex: 1 1 auto; }
+  ol li { padding: 12px 8px; gap: 12px; }
+}
