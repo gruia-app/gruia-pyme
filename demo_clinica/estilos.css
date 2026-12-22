@@ -1650,8 +1650,15 @@ picture.fondo img {
 .dia,
 .mesa a,
 .hechos a,
+.permiso,
+.demo .enlace,
 .bloque .boton {
-  animation: calma 0.8s;
+  animation: calma var(--calma, 0.8s);
+}
+
+/* Con un mensaje, los papeles bajan: «Volver a llamar» espera lo mismo que el servidor */
+.hoja:has(.guardado) a.papel {
+  --calma: 2s;
 }
 
 /* Marcar una casilla no cambia de paso: la entrada no se repite */
@@ -1661,6 +1668,7 @@ picture.fondo img {
   animation: none;
 }
 
+.cami:has(.permiso:target) .espera .permiso,
 .cami:has(.permiso:target) .hoja .bloque .boton {
   animation: calma 0.8s;
 }
@@ -1972,8 +1980,7 @@ picture.fondo img {
     padding: 9px 14px;
   }
 
-  #mensaje,
-  .permiso {
+  #mensaje {
     scroll-margin-top: 50vh;
   }
 
@@ -2573,8 +2580,13 @@ picture.fondo img {
   }
 
   .papel,
+  .dia,
+  .mesa a,
+  .hechos a,
+  .permiso,
+  .demo .enlace,
   .bloque .boton {
-    animation: calma 0.6s !important;
+    animation: calma var(--calma, 0.6s) !important;
   }
 
   @view-transition {

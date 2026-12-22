@@ -17,9 +17,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from demo_clinica.estado import PRESUPUESTOS, TEXTO_AVISO, Demo, es_laborable, mover_laborables, siguiente_laborable, viernes_santo
+from demo_clinica.estado import (
+    PRESUPUESTOS, SEGUNDOS_OTRA_LLAMADA, TEXTO_AVISO, Demo, es_laborable, mover_laborables, siguiente_laborable, viernes_santo,
+)
 from demo_clinica.pantallas import pantalla_hueco, pantalla_presupuestos, texto_aviso
-from demo_clinica.servidor import DIRECCION, IMAGENES_PERSONAJES, Servidor, crear_manejador, crear_servidor, rutas_estaticas
+from demo_clinica.servidor import DIRECCION, IMAGENES_PERSONAJES, PERSONAJES, Servidor, crear_manejador, crear_servidor, rutas_estaticas
 
 HOY = date(2026, 12, 22)  # Martes. El 25 es festivo: los laborables siguientes son 23, 24, 28 y 29.
 ANDRES, CARMEN, MARTA, JAVIER, LUCIA, NURIA, ELENA, SERGIO = range(1, 9)
@@ -674,6 +676,32 @@ class PaginaTests(unittest.TestCase):
             self.assertIn("&lt;script&gt;alert(&quot;x&quot;)", pagina)
 
 
+class EstilosTests(unittest.TestCase):
+    """Reglas que evitan que el segundo golpe de un doble clic caiga en otro botón."""
+
+    def setUp(self) -> None:
+        css = Path(__file__).parents[1].joinpath("demo_clinica", "estilos.css").read_text(encoding="utf-8")
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        self.reglas = [({s.strip() for s in selectores.split(",")}, dentro) for selectores, dentro in re.findall(r"([^{}]+)\{([^{}]*)\}", css)]
+
+    def test_un_permiso_no_mueve_la_pagina_si_ya_se_ve(self) -> None:
+        margenes = [dentro.strip() for selectores, dentro in self.reglas if ".permiso" in selectores and "scroll-margin" in dentro]
+        self.assertEqual(margenes, ["scroll-margin-top: calc(100vh - 50px);"])
+
+    def test_lo_recien_abierto_no_recoge_el_segundo_golpe(self) -> None:
+        # Con y sin movimiento reducido.
+        calmas = [selectores for selectores, dentro in self.reglas if "animation: calma var(--calma" in dentro]
+        self.assertEqual(len(calmas), 2)
+        for selectores in calmas:
+            self.assertLessEqual({".papel", ".dia", ".mesa a", ".hechos a", ".permiso", ".demo .enlace", ".bloque .boton"}, selectores)
+        # Al volver a una casilla se quita la entrada, pero no la calma.
+        self.assertTrue(any(".cami:has(.permiso:target) .espera .permiso" in s and "calma" in dentro for s, dentro in self.reglas))
+
+    def test_volver_a_llamar_espera_lo_mismo_que_el_servidor(self) -> None:
+        esperas = [dentro.strip() for selectores, dentro in self.reglas if ".hoja:has(.guardado) a.papel" in selectores]
+        self.assertEqual(esperas, [f"--calma: {SEGUNDOS_OTRA_LLAMADA:g}s;"])
+
+
 class RecorridoHttpTests(unittest.TestCase):
     def setUp(self) -> None:
         carpeta = tempfile.TemporaryDirectory()
@@ -832,6 +860,18 @@ class RecorridoHttpTests(unittest.TestCase):
         estado, cabeceras, _ = self.pedir_crudo("GET", "/presupuestos", cabeceras=muchas)
         self.assertEqual((estado, cabeceras["X-Content-Type-Options"]), (431, "nosniff"))
 
+    def test_cada_envio_lleva_una_cookie_nueva(self) -> None:
+        """Con ella, «Atrás» no enseña una página guardada en la memoria del navegador."""
+        cookies = []
+        for ruta, campos in (("/reiniciar", "volver=/hueco"), ("/reiniciar", "volver=/hueco"), ("/hueco", "accion=proponer"), ("/presupuestos/anotar", "id=1"), ("/no-existe", "")):
+            _, cabeceras, _ = self.pedir_crudo("POST", ruta, campos)
+            self.assertRegex(cabeceras["Set-Cookie"], r"^envio=[0-9a-f]{8}; Path=/; HttpOnly; SameSite=Strict$")
+            self.assertEqual(cabeceras["Cache-Control"], "no-store")
+            cookies.append(cabeceras["Set-Cookie"])
+        self.assertEqual(len(set(cookies)), len(cookies))
+        for ruta in ("/", "/presupuestos", "/hueco", "/hueco?mensaje=reinicio", "/estilos.css", "/no-existe"):
+            self.assertNotIn("Set-Cookie", self.pedir_crudo("GET", ruta)[1], ruta)
+
     def test_ficheros_estaticos(self) -> None:
         for ruta, tipo in (("/estilos.css", "text/css; charset=utf-8"), ("/img/marco.webp", "image/webp"), ("/fuentes/inter.woff2", "font/woff2")):
             estado, cabeceras, datos = self.pedir_crudo("GET", ruta)
@@ -859,6 +899,18 @@ class RecorridoHttpTests(unittest.TestCase):
         self.assertIn("/personajes/figura-cami.webp", self.pedir("/hueco"))
         estado, cabeceras, datos = self.pedir_crudo("GET", "/personajes/figura-cami.webp")
         self.assertEqual((estado, cabeceras["Content-Type"], datos), (200, "image/webp", b"prueba"))
+        (self.personajes / "LICENCIA.md").write_text("prueba", encoding="utf-8")
+        for ruta in ("/personajes/LICENCIA.md", "/personajes/licencia.md", "/personajes/LICENCIA", "/personajes/"):
+            self.assertEqual(self.pedir_crudo("GET", ruta)[0], 404, ruta)
+
+    @unittest.skipUnless(PERSONAJES.is_dir(), "La carpeta de los personajes se puede borrar")
+    def test_los_personajes_van_con_su_licencia(self) -> None:
+        self.assertIn("todos los derechos reservados", (PERSONAJES / "LICENCIA.md").read_text(encoding="utf-8").lower())
+        for nombre in IMAGENES_PERSONAJES:
+            datos = (PERSONAJES / f"{nombre}.webp").read_bytes()
+            self.assertEqual((datos[:4], datos[8:12]), (b"RIFF", b"WEBP"))
+            for metadatos in (b"EXIF", b"XMP ", b"ICCP"):
+                self.assertNotIn(metadatos, datos)
 
 
 class ConexionCortadaTests(unittest.TestCase):

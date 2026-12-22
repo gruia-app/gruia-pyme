@@ -5,6 +5,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import secrets
 import sys
 import urllib.parse
 
@@ -61,6 +62,9 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", cache)
             self.send_header("Content-Security-Policy", CSP)
+            if self.command == "POST":
+                # Con una cookie nueva, el navegador olvida las páginas anteriores: «Atrás» enseña lo que hay ahora.
+                self.send_header("Set-Cookie", f"envio={secrets.token_hex(4)}; Path=/; HttpOnly; SameSite=Strict")
             if destino:
                 self.send_header("Location", destino)
             self.send_header("Content-Type", tipo)

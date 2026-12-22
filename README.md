@@ -3,6 +3,7 @@
 Cimientos open-source solidos para que cualquier empresa pequena o mediana instale herramientas operativas en su propio ordenador en minutos, usando **Claude**, **Grok**, **Codex** o un solo comando, **sin suscripciones ni dependencias externas**.
 
 - **Licencia 100% libre (MIT)**: úsalo, adáptalo y consérvalo para siempre en tu empresa.
+- **Única excepción**: los personajes de la demostración para clínicas son de Gruia y no van con la licencia MIT. Lee [su licencia](demo_clinica/personajes/LICENCIA.md).
 - **Datos en tu ordenador**: base de datos SQLite en un solo fichero (`data/gruia_pyme.db`), copias automáticas en un clic (`backups/`), exportación limpia a Excel/CSV protegida contra fórmulas maliciosas y registro de auditoría.
 - **Sin riesgo ni envíos por su cuenta**: prepara mensajes listos para revisar en WhatsApp o correo antes de enviar nada.
 

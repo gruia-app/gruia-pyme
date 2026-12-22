@@ -28,6 +28,7 @@ Si el puerto está ocupado, añade `--puerto 8792`. Para cerrar, pulsa Ctrl+C.
 
 - No envía mensajes. El texto del aviso solo se lee en pantalla.
 - No guarda nada en el disco. Al cerrarla, los cambios se pierden.
+- Usa una cookie sin datos. Con ella, el botón «Atrás» no enseña una pantalla antigua.
 - No uses datos de pacientes reales.
 - Un doble clic cuenta como uno. Un clic en una página antigua no guarda nada y la pantalla lo dice.
 - «Otro día» acepta días laborables de los próximos seis meses.
@@ -37,7 +38,7 @@ Si el puerto está ocupado, añade `--puerto 8792`. Para cerrar, pulsa Ctrl+C.
 
 ## Imágenes y letras
 
-- Las imágenes de los personajes son marca de Gruia y no van con la licencia del repositorio. Por eso no están aquí.
-- Sin ellas, la demostración funciona igual y dibuja objetos de papel.
-- Si las tienes, ponlas en `demo_clinica/personajes/`: `escena-tiro.webp`, `escena-tiro-movil.webp`, `figura-cami.webp` y `figura-cami-celebra.webp`. Hacen falta las cuatro. Git ignora esa carpeta.
+- Los personajes Tiro y Cami y sus cuatro imágenes son de Gruia, con todos los derechos reservados. Están en `demo_clinica/personajes/`.
+- La licencia MIT del repositorio no las cubre. Se incluyen para ejecutar y enseñar esta demostración sin cambiarlas. Lee [su licencia](personajes/LICENCIA.md).
+- Para otro uso, pide permiso a Gruia o borra esa carpeta. Si falta alguna de las cuatro, la demostración funciona igual y dibuja objetos de papel.
 - Las letras Bricolage Grotesque e Inter llevan licencia OFL. Su texto está en `demo_clinica/fuentes/`.
