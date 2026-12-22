@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -18,8 +19,8 @@ from core.config import load_config
 from core.db import apply_migrations, connect_db
 from core.insaidr_bridge import build_insaidr_monthly_batch, validate_rgpd_record
 from core.outbox import list_outbox
-from core.registry import create_item, list_items, load_modules, seed_demo_data, update_item_status
-from core.server import start_server
+from core.registry import create_item, list_items, load_modules, module_metrics, seed_demo_data, update_item_status
+from core.server import GruiaPymeApp, start_server
 from core.ui import render_workspace_page
 
 
@@ -56,6 +57,99 @@ class PulsoMensualTests(unittest.TestCase):
             "base_legal": "consentimiento_explicito",
             **overrides,
         }
+
+    def test_monthly_creation(self):
+        conn = connect_db(self.cfg.db_path)
+        self.addCleanup(conn.close)
+        apply_migrations(conn)
+        module = load_modules(self.cfg.modules_dir)["prospeccion-mensual"]
+
+        def add(contact, month):
+            return create_item(conn, module=module, company_name=self.cfg.company_name,
+                               title="Prueba", contact=contact, data=self.valid_data(month),
+                               status="aprobado_insaidr", amount_eur=40)
+
+        for first, second in (("Uno@example.com", "uno@EXAMPLE.com"),
+                              ("600 123 123", "+34 600123123")):
+            add(first, "2026-12")
+            with self.assertRaisesRegex(ValueError, "ya tiene un registro para ese mes"):
+                add(second, "2026-12")
+            self.assertFalse(conn.in_transaction)
+            add(second, "2027-01")
+        items = list_items(conn, module["slug"])
+        batch = build_insaidr_monthly_batch(items, company_name=self.cfg.company_name)
+        self.assertEqual(len(items), 4)
+        self.assertEqual(len(list_outbox(conn)), 4)
+        self.assertEqual(len(batch["candidates"]), 4)
+        self.assertEqual(module_metrics(items, module["statuses"])["total_eur"], 160)
+
+    def test_simultaneous_creation(self):
+        app = GruiaPymeApp(self.cfg)
+        self.addCleanup(app.close)
+        module = app.modules["prospeccion-mensual"]
+        barrier = threading.Barrier(2, timeout=5)
+
+        def create(contact):
+            barrier.wait()
+            try:
+                app.create_record(module=module, title="Prueba", contact=contact,
+                                  company_name=self.cfg.company_name, data=self.valid_data())
+            except ValueError as error:
+                self.assertIn("ya tiene un registro", str(error))
+                return False
+            return True
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(create, ["Uno@example.com", "uno@example.com"]))
+        self.assertCountEqual(outcomes, [True, False])
+        rows = list_items(app.conn, module["slug"])
+        self.assertEqual(sum(row["contact"].lower() == "uno@example.com" for row in rows), 1)
+
+    def example_items(self):
+        def row(index, contact, amount, status="aprobado_insaidr"):
+            return {"id": index, "module_slug": "prospeccion-mensual", "title": "Prueba",
+                    "status": status, "contact": contact, "amount_eur": amount,
+                    "data": self.valid_data(opt_out=status == "descartado")}
+
+        return [
+            row(1, "Uno@example.com", 90, "borrador_listo"),
+            row(2, "uno@example.com", 50),
+            row(3, "+000000000000", 30),
+            row(4, "baja@example.com", 0, "descartado"),
+        ]
+
+    def example_batch(self):
+        return build_insaidr_monthly_batch(self.example_items(), company_name="Empresa de ejemplo",
+                                           month="2026-12", include_drafts=True)
+
+    def test_example_batch(self):
+        path = self.repo_root / "tests/fixtures/pulso-mensual.json"
+        expected = json.loads(path.read_text(encoding="utf-8"))
+        actual = self.example_batch()
+        self.assertTrue(actual.pop("generated_at"))
+        expected.pop("generated_at")
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual["excluded"], [
+            {"local_item_id": 1, "reason": "duplicado_mismo_mes"},
+            {"local_item_id": 4, "reason": "opt_out_o_descartado"},
+        ])
+
+    def test_legacy_priority_and_metrics(self):
+        items = self.example_items()
+        items.insert(0, dict(items[1], id=5, amount_eur=120))
+        original = json.dumps(items)
+        batch = build_insaidr_monthly_batch(items, company_name="Prueba", include_drafts=True)
+        self.assertEqual([row["local_item_id"] for row in batch["candidates"]], [2, 3])
+        self.assertEqual(batch["summary"]["estimated_pipeline_eur"], 80)
+        statuses = ["borrador_listo", "aprobado_insaidr", "descartado"]
+        self.assertEqual(module_metrics(items, statuses), {
+            "total_count": 3, "open_count": 2, "total_eur": 80, "open_eur": 80,
+        })
+        self.assertEqual(json.dumps(items), original)
+        other = [dict(item, module_slug="otro") for item in items]
+        self.assertEqual(module_metrics(other, statuses)["total_eur"], 290)
+        batch = build_insaidr_monthly_batch(items, company_name="Prueba")
+        self.assertEqual(batch["excluded"][0]["reason"], "estado_no_exportable:borrador_listo")
 
     def test_rgpd_guardrails_block_scraping_missing_source_and_opt_out(self) -> None:
         ok_item = {

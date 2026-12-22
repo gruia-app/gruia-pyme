@@ -49,6 +49,25 @@ def contact_key(contact: str) -> str:
     return digits if 8 <= len(digits) <= 15 else ""
 
 
+def monthly_key(item: dict) -> tuple[str, str]:
+    month = str((item.get("data") or {}).get("mes_lote") or "").strip()
+    return contact_key(item.get("contact") or ""), month
+
+
+def monthly_winners(items: list[dict]) -> list[dict]:
+    """Elige un registro por contacto y mes. Conserva el orden de entrada."""
+    def priority(item):
+        approved = str(item.get("status")).strip().lower() == "aprobado_insaidr"
+        return (not approved, int(item.get("id") or 0))
+
+    winners = {}
+    for item in items:
+        key = monthly_key(item)
+        if key[0] and (key not in winners or priority(item) < priority(winners[key])):
+            winners[key] = item
+    return [item for item in items if winners.get(monthly_key(item), item) is item]
+
+
 def is_demo(item: dict[str, Any]) -> bool:
     data = item.get("data") or {}
     # Las primeras versiones sembraban los ejemplos sin una marca explícita.
@@ -142,6 +161,7 @@ def build_insaidr_monthly_batch(
 
     candidates: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
+    eligible = []
     blocked = suppressed_contacts(items)
 
     for item in sorted(items, key=lambda x: int(x.get("id") or 0)):
@@ -157,15 +177,21 @@ def build_insaidr_monthly_batch(
         elif ok and status not in allowed_statuses:
             reason = f"estado_no_exportable:{status}"
         if reason:
-            excluded.append(
-                {
-                    "local_item_id": item.get("id"),
-                    "title": item.get("title"),
-                    "reason": reason,
-                }
-            )
-            continue
+            excluded.append({"local_item_id": item.get("id"), "reason": reason})
+        else:
+            eligible.append(item)
 
+    winners = monthly_winners(eligible)
+    winner_ids = {item["id"] for item in winners}
+    for item in eligible:
+        if item["id"] not in winner_ids:
+            excluded.append({"local_item_id": item["id"], "reason": "duplicado_mismo_mes"})
+    excluded.sort(key=lambda entry: int(entry["local_item_id"] or 0))
+
+    for item in winners:
+        data = item["data"]
+        item_month = monthly_key(item)[1]
+        status = item["status"].strip().lower()
         base_legal = str(data.get("base_legal") or "").strip()
         candidates.append(
             {

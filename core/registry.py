@@ -11,7 +11,7 @@ import sqlite3
 from core.audit import record_audit
 from core.db import utc_now_iso
 from core.insaidr_bridge import (
-    PULSO_SLUG, contact_key, is_demo, is_opted_out,
+    PULSO_SLUG, contact_key, is_demo, is_opted_out, monthly_key, monthly_winners,
     suppressed_contacts, validate_rgpd_fields, validate_rgpd_record,
 )
 from core.outbox import build_professional_draft, build_whatsapp_link, enqueue_draft
@@ -155,10 +155,18 @@ def create_item(
             chosen_status = "descartado"
         if chosen_status == "descartado":
             payload["opt_out"] = True
-        elif contact_key(contact) in suppressed_contacts(list_items(conn, slug)):
-            raise ValueError("Este contacto tiene una baja registrada")
 
     with conn:
+        if slug == PULSO_SLUG:
+            # SQLite debe reservar la escritura antes de leer los contactos.
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            existing = list_items(conn, slug)
+            key = monthly_key({"contact": contact, "data": payload})
+            if chosen_status != "descartado" and key[0] in suppressed_contacts(existing):
+                raise ValueError("Este contacto tiene una baja registrada")
+            if any(monthly_key(row) == key for row in existing if not is_demo(row)):
+                raise ValueError("Este contacto ya tiene un registro para ese mes.")
         cur = conn.execute(
             """
             INSERT INTO module_items
@@ -268,6 +276,8 @@ def update_item_status(
 
 def module_metrics(items: list[dict], statuses: list[str]) -> dict:
     """Calcula conteo total, abiertos y suma economica en EUR."""
+    if items and items[0].get("module_slug") == PULSO_SLUG:
+        items = monthly_winners([item for item in items if not is_demo(item)])
     terminal = {statuses[-1]} if statuses else {"cerrado"}
     open_items = [it for it in items if it["status"] not in terminal]
     total_eur = round(sum(float(it.get("amount_eur") or 0) for it in items), 2)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from http.cookies import SimpleCookie
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import urllib.parse
@@ -30,6 +31,11 @@ class GruiaPymeApp:
         self.conn = connect_db(cfg.db_path)
         apply_migrations(self.conn)
         seed_demo_data(self.conn, self.modules)
+
+    def create_record(self, **fields) -> dict:
+        # Cada alta reserva su propia transacción, incluso con peticiones simultáneas.
+        with closing(connect_db(self.cfg.db_path)) as conn:
+            return create_item(conn, **fields)
 
     def refresh_modules(self) -> None:
         self.modules = load_modules(self.cfg.modules_dir)
@@ -233,8 +239,7 @@ def make_handler(app: GruiaPymeApp):
                     payload = {"cliente": str(data.get("cliente") or "").strip(), "notas": str(data.get("notas") or "").strip()}
                 try:
                     amount = float(data.get("amount_eur") or 0)
-                    create_item(
-                        app.conn,
+                    app.create_record(
                         module=module,
                         company_name=app.cfg.company_name,
                         title=str(data.get("title") or ""),
@@ -289,8 +294,7 @@ def make_handler(app: GruiaPymeApp):
                 if len(parts) == 4 and parts[2] in app.modules:
                     data = self._parse_json_or_form()
                     try:
-                        created = create_item(
-                            app.conn,
+                        created = app.create_record(
                             module=app.modules[parts[2]],
                             company_name=app.cfg.company_name,
                             title=str(data.get("title") or ""),
