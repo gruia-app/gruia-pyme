@@ -7,7 +7,7 @@ Dos pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No 
 1. Entra en la [página del proyecto en GitHub](https://github.com/gruia-app/gruia-pyme). Pulsa «Code» y después «Download ZIP».
 2. Descomprime el ZIP. En Windows, pulsa el fichero con el botón derecho y elige «Extraer todo».
 3. Instala Python 3.10 o posterior desde [python.org](https://www.python.org/downloads/). Si ya lo tienes, pasa al punto 4.
-   - En Windows, abre su [página para Windows](https://www.python.org/downloads/windows/) y descarga «Windows installer (64-bit)». Antes de pulsar «Install Now», marca la casilla «Add python.exe to PATH». En Python 3.10 se llama «Add Python 3.10 to PATH».
+   - En Windows, abre su [página para Windows](https://www.python.org/downloads/windows/) y descarga «Windows installer (64-bit)». Antes de pulsar «Install Now», marca la casilla «Add python.exe to PATH». En las primeras versiones de Python 3.10 se llama «Add Python 3.10 to PATH».
    - Si usas «Python install manager», esa casilla no aparece y no hace falta.
 4. Busca la carpeta que contiene `demo_clinica`. Suele llamarse `gruia-pyme-main`. Abre ahí una terminal, no dentro de `demo_clinica`.
    - En Windows, abre esa carpeta, escribe `cmd` en la barra de la dirección y pulsa Intro.
@@ -21,6 +21,7 @@ Dos pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No 
 
 ### Si algo falla
 
+- **Windows no encuentra `python`**: repite el punto 3 con la casilla marcada. Después abre otra terminal.
 - **Sale «No module named demo_clinica»**: la terminal está en otra carpeta. Repite el punto 4 con la carpeta que contiene `demo_clinica`.
 - **Sale «No se puede usar el puerto 8791»**: otro programa lo usa o la demostración ya está abierta. Añade `--puerto 8792` al final del comando. Después abre la dirección que sale en la ventana.
 
@@ -45,7 +46,8 @@ Dos pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No 
 - No guarda nada en el disco. Al cerrarla, los cambios se pierden.
 - Usa una cookie sin datos. Con ella, el botón «Atrás» no enseña una pantalla antigua.
 - No uses datos de pacientes reales.
-- Un doble clic cuenta como uno. Un clic en una página antigua no guarda nada y la pantalla lo dice.
+- Un doble clic cuenta como uno. Si esa persona ya ha cambiado en otra página, el clic no guarda nada y la pantalla lo dice.
+- Tres o más clics lentos en el mismo punto pueden cambiar algo que no querías: el permiso de otra persona en un móvil, o una respuesta al cancelar «Otro día». Corrígelo con la casilla o con «Corregir».
 - «Otro día» acepta días laborables de los próximos seis meses.
 - Las fechas se calculan al arrancar y al pulsar «Empezar de nuevo». Si la dejas abierta varios días, púlsalo.
 - Los días laborables van de lunes a viernes, sin los festivos nacionales de España. No conoce los festivos autonómicos ni los locales, ni los que se trasladan a otro día.
