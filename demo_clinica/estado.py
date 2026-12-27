@@ -320,6 +320,8 @@ class Demo:
             if not self.antes_hueco:
                 return False
             _, situaciones, alterna = self.antes_hueco.pop()
+            # Quien entró en la lista después no está en la copia: si tenía la hora propuesta, vuelve a esperar.
+            self.conn.execute("UPDATE personas SET situacion = 'espera' WHERE situacion = 'propuesta'")
             for persona_id, situacion in situaciones.items():
                 self.conn.execute("UPDATE personas SET situacion = ? WHERE id = ?", (situacion, persona_id))
             # El botón «Corregir» no puede caer donde van a salir «Acepta» y «No puede».

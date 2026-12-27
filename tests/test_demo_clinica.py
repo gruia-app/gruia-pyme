@@ -741,6 +741,20 @@ class ResenasTests(unittest.TestCase):
         self.assertEqual(demo.hueco()["propuesta"]["id"], CLARA)
         self.assertTrue(demo.anotar_visita("corregir", VICTOR))
 
+    def test_corregir_no_deja_la_hora_propuesta_a_dos_personas(self) -> None:
+        demo = nueva_demo()
+        demo.proponer()
+        for persona in (PABLO, INES, CLARA):
+            demo.responder(persona, acepta=False)
+        demo.anotar_visita("avisar", VICTOR)
+        demo.anotar_visita("otra cita", VICTOR)
+        self.assertTrue(demo.proponer())
+        self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
+        self.assertTrue(demo.corregir_respuesta())
+        self.assertEqual([p["id"] for p in demo.hueco()["personas"] if p["situacion"] == "propuesta"], [CLARA])
+        self.assertEqual(demo.hueco()["personas"][-1]["situacion"], "espera")
+        self.assertTrue(demo.visita(VICTOR)["corregible"])
+
     def test_salen_las_visitas_de_ayer_y_hoy(self) -> None:
         self.assertEqual({v["fecha"] for v in nueva_demo().visitas()}, {"2026-12-21", "2026-12-22"})
         self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(nueva_demo()))
