@@ -67,7 +67,9 @@ class Visitantes:
             if demo is None:
                 clave, demo = secrets.token_urlsafe(16), Demo()
                 while len(self.demos) >= self.tope:
-                    self.demos.popitem(last=False)
+                    # Primero salen las que nadie ha tocado: un robot que solo mira no borra lo que hace una persona.
+                    sin_tocar = (c for c, (_, d) in self.demos.items() if d.sin_cambios)
+                    self.demos.pop(next(sin_tocar, None) or next(iter(self.demos)))
             self.demos[clave] = (ahora, demo)
             return clave, demo
 
@@ -90,8 +92,8 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
                 return comun
             trozos = (t.strip().partition("=") for t in self.headers.get("Cookie", "").split(";"))
             clave = next((valor for nombre, _, valor in trozos if nombre == "visita"), "")
-            nueva, suya = visitantes.buscar(clave)
-            self.galleta = nueva if nueva != clave else ""
+            # Se manda siempre: así caduca a las dos horas de la última visita, igual que los datos.
+            self.galleta, suya = visitantes.buscar(clave)
             return suya
 
         def log_message(self, format: str, *args) -> None:  # noqa: A002
@@ -112,7 +114,7 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
                 self.send_header("Set-Cookie", f"visita={self.galleta}; Path=/; Max-Age={SEGUNDOS_VISITANTE}; HttpOnly; Secure; SameSite=Lax")
             if self.command == "POST":
                 # Con una cookie nueva, el navegador olvida las páginas anteriores: «Atrás» enseña lo que hay ahora.
-                self.send_header("Set-Cookie", f"envio={secrets.token_hex(4)}; Path=/; HttpOnly; SameSite=Strict")
+                self.send_header("Set-Cookie", f"envio={secrets.token_hex(4)}; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if sitio else ""))
             if destino:
                 self.send_header("Location", destino)
             self.send_header("Content-Type", tipo)

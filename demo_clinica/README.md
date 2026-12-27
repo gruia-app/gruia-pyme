@@ -43,11 +43,11 @@ Tres pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No
 
 ## Reseñas
 
-1. La hoja grande enseña a quién preguntar cómo le fue la última visita. El texto solo se lee.
-2. Anota su respuesta: bien, regular o mal.
-3. Invítala a dejar su opinión en Google. El texto y el momento son iguales para todo el mundo, haya ido como haya ido.
+1. La hoja grande enseña a quién preguntar cómo le fue la visita de los dos últimos días. El texto solo se lee.
+2. Anota su respuesta: bien, regular o mal. Si no contesta, anótalo también.
+3. Invítala a dejar su opinión en Google. El texto y el momento son iguales para todo el mundo, haya ido como haya ido y aunque no conteste.
 4. Si no le fue bien, la pantalla pide además que quien lleva la clínica la llame hoy.
-5. Si alguien pidió la primera visita en la web y no vino, la pantalla propone escribirle para ofrecerle otra hora. A esa persona no se le pide reseña.
+5. Si alguien pidió la primera visita en la web y no vino, la pantalla propone escribirle para ofrecerle otra hora. Si la quiere, entra la última en la lista de espera de «Huecos». A esa persona no se le pide reseña.
 6. Sin permiso no se escribe a nadie.
 7. «Corregir el último paso» vuelve atrás de uno en uno.
 

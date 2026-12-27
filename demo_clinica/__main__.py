@@ -21,7 +21,8 @@ def main(argv: list[str] | None = None) -> int:
         orden, otro = "python" if os.name == "nt" else "python3", 8793 if puerto == 8792 else 8792
         print(f"No se puede usar el puerto {puerto}. Prueba con otro: {orden} -m demo_clinica --puerto {otro}", file=sys.stderr)
         return 1
-    print(f"Abre http://{DIRECCION}:{servidor.server_address[1]}/ en el navegador. Para cerrar, pulsa Ctrl+C.", flush=True)
+    direccion = f"https://{opciones.sitio}/" if opciones.sitio else f"http://{DIRECCION}:{servidor.server_address[1]}/"
+    print(f"Abre {direccion} en el navegador. Para cerrar, pulsa Ctrl+C.", flush=True)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:

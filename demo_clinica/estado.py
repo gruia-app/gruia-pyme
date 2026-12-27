@@ -42,7 +42,7 @@ DROP TABLE IF EXISTS visitas;
 CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, importe INTEGER, entregado TEXT, version TEXT, anotado TEXT);
 CREATE TABLE llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, presupuesto INTEGER, fecha TEXT, resultado TEXT, proxima TEXT);
 CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT,
-  tratamiento TEXT, centro TEXT, franja TEXT);
+  tratamiento TEXT, centro TEXT, franja TEXT, visita INTEGER);
 CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, alterna INTEGER DEFAULT 0);
 CREATE TABLE visitas (id INTEGER PRIMARY KEY, nombre TEXT, hora TEXT, fecha TEXT, tratamiento TEXT, permiso INTEGER, situacion TEXT,
   respuesta TEXT, llamada INTEGER DEFAULT 0, version TEXT);
@@ -69,24 +69,25 @@ PERSONAS = (
     ("Clara V.", -5, 1, "Revisión", "", ""),
 )
 
-# Las visitas del último día de trabajo: nombre, hora, tratamiento, permiso para escribirle, situación y respuesta.
+# Las visitas terminadas: nombre, día, hora, tratamiento, permiso para escribirle, situación y respuesta.
+# El día 0 es hoy, o el último de trabajo si hoy no se trabaja. El -1 es el anterior.
 VISITAS = (
-    ("Alba C.", "9:30", "Limpieza facial", 1, "por preguntar", None),
-    ("Luis T.", "10:30", "Láser", 1, "por preguntar", None),
-    ("Eva G.", "11:30", "Primera visita", 1, "preguntada", None),
-    ("Julia N.", "12:30", "Revisión", 0, "por preguntar", None),
-    ("Paula I.", "16:00", "Láser", 1, "por preguntar", None),
-    ("Noa F.", "18:00", "Limpieza facial", 1, "invitada", "bien"),
-    ("Víctor L.", "17:00", "Primera visita", 1, "no vino", None),
+    ("Alba C.", -1, "9:30", "Limpieza facial", 1, "por preguntar", None),
+    ("Luis T.", 0, "10:30", "Láser", 1, "por preguntar", None),
+    ("Eva G.", -1, "11:30", "Primera visita", 1, "preguntada", None),
+    ("Julia N.", -1, "12:30", "Revisión", 0, "por preguntar", None),
+    ("Paula I.", 0, "9:30", "Láser", 1, "por preguntar", None),
+    ("Noa F.", -1, "18:00", "Limpieza facial", 1, "invitada", "bien"),
+    ("Víctor L.", -1, "17:00", "Primera visita", 1, "no vino", None),
 )
-RESPUESTAS = ("bien", "regular", "mal")
+RESPUESTAS = ("bien", "regular", "mal", "sin respuesta")
 GRUPOS_VISITAS = ("Llamar hoy", "Falta la invitación", "Por preguntar", "No vino", "Esperan respuesta", "Sin permiso")
 TEXTO_PREGUNTA = "Hola, {nombre}. Te escribimos de {clínica}. ¿Qué tal te fue {día}? Si algo no te encajó, dínoslo y te llamamos."
 # Para quien pidió la primera visita en la web y no apareció.
-RESPUESTAS_FALTA = ("otra cita", "no quiere")
+RESPUESTAS_FALTA = ("otra cita", "no quiere", "sin respuesta")
 TEXTO_FALTA = "Hola, {nombre}. Te esperábamos {día} en {clínica}. Si te sigue interesando, te buscamos otra hora. ¿Qué día te viene bien?"
-# Un solo texto para todo el mundo: no depende de lo que haya respondido.
-TEXTO_INVITACION = "Gracias por contárnoslo, {nombre}. Si te apetece, deja tu opinión en Google, sea la que sea. Aquí tienes el enlace."
+# Un solo texto para todo el mundo: no depende de lo que haya respondido ni de si ha respondido.
+TEXTO_INVITACION = "Gracias por venir, {nombre}. Si te apetece, deja tu opinión en Google, sea la que sea. Aquí tienes el enlace."
 
 FESTIVOS_FIJOS = {(1, 1), (1, 6), (5, 1), (8, 15), (10, 12), (11, 1), (12, 6), (12, 8), (12, 25)}
 
@@ -162,10 +163,11 @@ class Demo:
                 "INSERT INTO hueco (fecha, hora, centro, cabina, clinica) VALUES (?, ?, ?, ?, ?)",
                 (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA),
             )
-            for nombre, hora, tratamiento, permiso, situacion, respuesta in VISITAS:
+            ultimo = 0 if es_laborable(hoy) else -1
+            for nombre, dia, hora, tratamiento, permiso, situacion, respuesta in VISITAS:
                 self.conn.execute(
                     "INSERT INTO visitas (nombre, hora, fecha, tratamiento, permiso, situacion, respuesta, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (nombre, hora, fecha(-1), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
+                    (nombre, hora, fecha(ultimo + dia), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
                 )
             # Lo que había antes de cada respuesta, para poder corregirla.
             self.antes_hueco: list[tuple[str, dict[int, str], int]] = []
@@ -400,10 +402,12 @@ class Demo:
     # Cómo ha ido la visita
 
     def visitas(self) -> list[dict]:
-        """Las visitas del último día, por grupos: primero lo que no puede esperar y al final lo terminado."""
+        """Las visitas de los dos últimos días, por grupos: primero lo que no puede esperar y al final lo terminado."""
         with self.cerrojo:
             filas = [dict(f) for f in self.conn.execute("SELECT * FROM visitas ORDER BY id")]
             corregibles = {n for n, antes in self.antes_visita.items() if antes}
+            # Si ya se le ha propuesto una hora, esa respuesta no se deshace desde aquí.
+            corregibles -= {f["visita"] for f in self.conn.execute("SELECT visita FROM personas WHERE visita AND situacion != 'espera'")}
         for fila in filas:
             fila["corregible"] = fila["id"] in corregibles
             fila["por_llamar"] = fila["respuesta"] in ("regular", "mal") and not fila["llamada"]
@@ -430,9 +434,11 @@ class Demo:
                 return False
             antes = (fila["situacion"], fila["respuesta"], fila["llamada"])
             if accion == "corregir":
-                if not self.antes_visita.get(visita_id):
+                if not fila["corregible"]:
                     return False
                 nuevo = self.antes_visita[visita_id].pop()
+                if self.conn.execute("DELETE FROM personas WHERE visita = ?", (visita_id,)).rowcount:
+                    self._cambiar_version()
             else:
                 if accion == "preguntar" and fila["situacion"] == "por preguntar":
                     nuevo = ("preguntada", None, 0)
@@ -440,6 +446,13 @@ class Demo:
                     nuevo = ("avisada", None, 0)
                 elif accion in RESPUESTAS_FALTA and fila["situacion"] == "avisada":
                     nuevo = ("cerrada", accion, 0)
+                    if accion == "otra cita":
+                        # Se apunta la última en la lista de espera: no adelanta a nadie.
+                        self.conn.execute(
+                            "INSERT INTO personas (nombre, apuntada, permiso, version, tratamiento, centro, franja, visita) VALUES (?, ?, 1, ?, ?, '', '', ?)",
+                            (fila["nombre"], self.hoy().isoformat(), secrets.token_hex(4), fila["tratamiento"], visita_id),
+                        )
+                        self._cambiar_version()
                 elif accion in RESPUESTAS and fila["situacion"] == "preguntada":
                     nuevo = ("respondida", accion, 0)
                 elif accion == "invitar" and fila["situacion"] == "respondida":

@@ -119,7 +119,7 @@ def _pagina(ruta: str, clase: str, titulo: str, cuerpo: str, pie: str = "") -> s
 {cuerpo}
 </main>
 <footer class="canto">
-{pie}<div class="demo"><p>Demostración. No envía nada y olvida los cambios al cerrarse.</p>
+{pie}<div class="demo"><p>Demostración. No envía nada ni guarda los cambios.</p>
 <form method="post" action="/reiniciar"><button class="enlace" name="volver" value="{ruta}">Empezar de nuevo</button></form></div>
 </footer>
 </body>
@@ -556,13 +556,14 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
 
 # ---------- Reseñas ----------
 
-RESPUESTAS_VISTA = (("bien", "Bien", "verde"), ("regular", "Regular", "amarillo"), ("mal", "Mal", "rosa"))
+RESPUESTAS_VISTA = (("bien", "Bien", "verde"), ("regular", "Regular", "amarillo"), ("mal", "Mal", "rosa"), ("sin respuesta", "No contesta", "arena"))
 COMO_FUE = {
     "bien": "Dijo que le fue bien",
     "regular": "Dijo que le fue regular",
     "mal": "Dijo que le fue mal",
     "otra cita": "Quiere otra cita",
     "no quiere": "Ya no le interesa",
+    "sin respuesta": "No ha contestado",
 }
 FALTAS = ("no vino", "avisada", "cerrada")
 
@@ -585,11 +586,11 @@ def texto_invitacion(visita: dict) -> str:
     return TEXTO_INVITACION.format(nombre=_de_pila(visita["nombre"]))
 
 
-def _cola_visita(visita: dict) -> str:
+def _cola_visita(visita: dict, hoy: date) -> str:
     """Una línea de la lista: en qué ha quedado."""
     if visita["grupo"] in ("Llamar hoy", "Falta la invitación"):
         return COMO_FUE[visita["respuesta"]]
-    return visita["tratamiento"]
+    return f"{visita['tratamiento']}, {cuando(visita['fecha'], hoy)}"
 
 
 def _pasos_visita(visita: dict) -> str:
@@ -640,30 +641,34 @@ def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
 {formulario}<div class="resultados tres">
 <button class="papel verde" name="accion" value="otra cita">Quiere otra cita</button>
 <button class="papel arena" name="accion" value="no quiere">Ya no le interesa</button>
+<button class="papel rosa" name="accion" value="sin respuesta">No contesta</button>
 </div></form>{enlaces}</div>"""
     if visita["situacion"] == "por preguntar":
         return con_texto("Texto de la pregunta, solo para leer", texto_pregunta(visita, hoy), "preguntar", "Ya se lo he preguntado")
     if visita["situacion"] == "preguntada":
         papeles = "".join(
-            f'<button class="papel {color}" name="accion" value="{valor}">{texto} <small>{"Avisa para llamar hoy" if valor != "bien" else "Sin aviso"}</small></button>\n'
+            f'<button class="papel {color}" name="accion" value="{valor}">{texto} <small>{"Avisa para llamar hoy" if valor in ("regular", "mal") else "Sin aviso"}</small></button>\n'
             for valor, texto, color in RESPUESTAS_VISTA
         )
         return f"""<div class="llamada">
 <h2>¿Qué ha respondido {_junto(_de_pila(visita["nombre"]))}?</h2>
-{formulario}<div class="resultados tres">
+{formulario}<div class="resultados">
 {papeles}</div></form>{enlaces}</div>"""
     if visita["situacion"] == "respondida":
         return con_texto("Invitación para Google, el mismo texto para todo el mundo", texto_invitacion(visita), "invitar", "Ya le he invitado")
     if visita["por_llamar"]:
         return f"""<div class="aviso"><p>Llama hoy y escucha. La reseña es suya: no le pidas que la cambie ni que la quite.</p></div>
 <div class="llamada">{formulario}<button class="boton" name="accion" value="llamada">Ya he llamado</button></form>{enlaces}</div>"""
-    cierre = "Busca una hora libre en la agenda y apúntala." if visita["respuesta"] == "otra cita" else "Con esta persona ya está todo hecho."
+    if visita["respuesta"] == "otra cita":
+        return f"""<div class="aviso"><p>Ya está en la lista de espera, la última. Se le propondrá una hora cuando le toque.</p></div>
+<div class="llamada"><a class="boton" href="/hueco">Ver la hora libre</a>{enlaces}</div>"""
+    cierre = "Con esta persona ya está todo hecho."
     return f"""<div class="aviso"><p>{cierre}</p></div>
 <div class="llamada">{enlaces}</div>"""
 
 
 def pantalla_resenas(demo: Demo, ver: int = 0, mensaje: str = "", personajes: bool = False) -> str:
-    """Cómo fueron las visitas del último día y a quién toca escribir o llamar. No envía nada."""
+    """Cómo fueron las visitas de los dos últimos días y a quién toca escribir o llamar. No envía nada."""
     filas, hoy = demo.visitas(), demo.hoy()
     abiertas = [f for f in filas if f["grupo"] in GRUPOS_VISITAS[:-1]]
     hechas = [f for f in filas if not f["grupo"]]
@@ -674,10 +679,8 @@ def pantalla_resenas(demo: Demo, ver: int = 0, mensaje: str = "", personajes: bo
     tira = _tira(mensaje, demo)
     clase = "tiro resenas" + ("" if personajes else " sin-personajes")
     llamadas = sum(f["por_llamar"] for f in filas)
-    dia = cuando(filas[0]["fecha"], hoy)
-    resumen = f"<p>Visitas de {_esc(dia.removeprefix('el '))}. {'Nadie espera una llamada.' if not llamadas else 'Una persona espera tu llamada.' if llamadas == 1 else f'{llamadas} personas esperan tu llamada.'}</p>\n"
-    if dia.startswith("el "):
-        resumen = resumen.replace("Visitas de ", "Visitas del ", 1)
+    dias = " y ".join(f"de {cuando(d, hoy)}".replace("de el ", "del ") for d in sorted({f["fecha"] for f in filas}))
+    resumen = f"<p>Visitas {_esc(dias)}. {'Nadie espera una llamada.' if not llamadas else 'Una persona espera tu llamada.' if llamadas == 1 else f'{llamadas} personas esperan tu llamada.'}</p>\n"
     if fila:
         nombre = _junto(fila["nombre"])
         titulo = {
@@ -703,7 +706,7 @@ def pantalla_resenas(demo: Demo, ver: int = 0, mensaje: str = "", personajes: bo
     grupos = ""
     for n, grupo in enumerate(GRUPOS_VISITAS, 1):
         suyas = "".join(
-            f'<li><a href="/resenas?ver={_esc(f["id"])}"><b>{_esc(f["nombre"])}</b> <span>{_esc(_cola_visita(f))}</span> <strong>{_esc(f["hora"])}</strong></a></li>\n'
+            f'<li><a href="/resenas?ver={_esc(f["id"])}"><b>{_esc(f["nombre"])}</b> <span>{_esc(_cola_visita(f, hoy))}</span> <strong>{_esc(f["hora"])}</strong></a></li>\n'
             for f in filas
             if f["grupo"] == grupo and f is not fila
         )

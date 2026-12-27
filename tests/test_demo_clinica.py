@@ -656,11 +656,11 @@ class ResenasTests(unittest.TestCase):
 
     def test_solo_avisa_si_no_fue_bien(self) -> None:
         for respuesta in RESPUESTAS:
-            self.assertEqual(self.hasta_responder(respuesta).visita(ALBA)["por_llamar"], respuesta != "bien")
+            self.assertEqual(self.hasta_responder(respuesta).visita(ALBA)["por_llamar"], respuesta in ("regular", "mal"))
 
     def test_sin_permiso_no_se_escribe(self) -> None:
         demo = nueva_demo()
-        self.assertEqual([v[3] for v in VISITAS].count(0), 1)
+        self.assertEqual([v[4] for v in VISITAS].count(0), 1)
         for accion in ("preguntar", "bien", "invitar", "llamada", "corregir"):
             self.assertFalse(demo.anotar_visita(accion, JULIA))
         pagina = pantalla_resenas(demo, JULIA)
@@ -702,7 +702,7 @@ class ResenasTests(unittest.TestCase):
         self.assertEqual(titular(pantalla_resenas(demo)), "Has terminado con las visitas")
 
     def test_a_quien_no_vino_se_le_ofrece_otra_hora_y_no_una_resena(self) -> None:
-        for respuesta, titulo in (("otra cita", "Busca una hora libre"), ("no quiere", "ya está todo hecho")):
+        for respuesta, titulo in (("otra cita", "Ya está en la lista de espera"), ("no quiere", "ya está todo hecho"), ("sin respuesta", "ya está todo hecho")):
             demo = nueva_demo()
             self.assertEqual(titular(pantalla_resenas(demo, VICTOR)), "Escribe a Víctor L.")
             for accion in ("preguntar", "bien", "invitar", respuesta):
@@ -717,6 +717,36 @@ class ResenasTests(unittest.TestCase):
             self.assertNotIn("Google", pagina)
             self.assertTrue(demo.anotar_visita("corregir", VICTOR))
             self.assertEqual(demo.visita(VICTOR)["situacion"], "avisada")
+
+    def test_quien_quiere_otra_cita_entra_la_ultima_en_la_lista(self) -> None:
+        demo = nueva_demo()
+        demo.anotar_visita("avisar", VICTOR)
+        version = demo.version
+        demo.anotar_visita("otra cita", VICTOR)
+        self.assertNotEqual(demo.version, version)
+        personas = demo.hueco()["personas"]
+        self.assertEqual((len(personas), personas[-1]["nombre"]), (6, "Víctor L."))
+        self.assertEqual(demo.hueco()["siguiente"]["id"], PABLO)
+        demo.anotar_visita("corregir", VICTOR)
+        self.assertEqual(len(demo.hueco()["personas"]), 5)
+        demo.anotar_visita("otra cita", VICTOR)
+        demo.proponer()
+        for persona in (PABLO, INES, CLARA):
+            demo.responder(persona, acepta=False)
+        self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
+        # Con una hora ya propuesta, su respuesta no se deshace desde Reseñas.
+        self.assertFalse(demo.visita(VICTOR)["corregible"])
+        self.assertFalse(demo.anotar_visita("corregir", VICTOR))
+        demo.corregir_respuesta()
+        self.assertEqual(demo.hueco()["propuesta"]["id"], CLARA)
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+
+    def test_salen_las_visitas_de_ayer_y_hoy(self) -> None:
+        self.assertEqual({v["fecha"] for v in nueva_demo().visitas()}, {"2026-12-21", "2026-12-22"})
+        self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(nueva_demo()))
+        domingo = Demo(hoy=lambda: date(2026, 12, 27))
+        self.assertEqual({v["fecha"] for v in domingo.visitas()}, {"2026-12-23", "2026-12-24"})
+        self.assertIn("Visitas del miércoles 23 y del jueves 24.", pantalla_resenas(domingo))
 
     def test_los_textos_no_dicen_el_tratamiento(self) -> None:
         for visita in nueva_demo().visitas():
@@ -782,6 +812,11 @@ class SitioTests(unittest.TestCase):
         self.assertEqual(len(visitantes.demos), 2)
         self.assertIn(primera, visitantes.demos)
         self.assertNotIn(segunda, visitantes.demos)
+        # Quien ya ha hecho algo no pierde sus datos aunque entren muchas visitas nuevas.
+        demo.proponer()
+        for _ in range(10):
+            visitantes.buscar("")
+        self.assertIs(visitantes.buscar(primera)[1], demo)
         reloj.ahora += 3 * 60 * 60
         self.assertNotEqual(visitantes.buscar(primera)[0], primera)
         self.assertEqual(len(visitantes.demos), 1)

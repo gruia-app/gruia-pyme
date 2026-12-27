@@ -1366,6 +1366,12 @@ picture.fondo img {
   clip-path: polygon(0 var(--pliegue), 100% 0, 100% 100%, 0 calc(100% - var(--pliegue)));
 }
 
+/* Con una persona más, las seis hojas caben con menos margen */
+.espera ol:has(li:nth-child(6)) {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+
 .libre .espera li {
   animation: acordeon 0.45s calc(0.25s + var(--n, 0) * 80ms) ease-out backwards;
 }
@@ -1800,6 +1806,20 @@ picture.fondo img {
 @media (max-width: 1439px) {
   .cami .guardado {
     right: calc(var(--u) * -340);
+  }
+}
+
+@media (min-width: 1200px) {
+  .espera ol:has(li:nth-child(6)) li {
+    padding-left: calc(var(--u) * 10);
+  }
+
+  .espera ol:has(li:nth-child(6)) :is(small, span, .permiso) {
+    font-size: max(12px, var(--u) * 13.5);
+  }
+
+  .espera ol:has(li:nth-child(6)) .permiso em::before {
+    margin-right: 4px;
   }
 }
 
