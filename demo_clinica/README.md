@@ -33,17 +33,19 @@ Dos pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No 
 4. Pulsa «Corregir» si te has equivocado. Cambia la última respuesta y conserva su fecha, sea de hoy o de otro día.
 5. Cuando lo que queda toca otro día, la pantalla dice que por hoy has terminado. Puedes adelantar una llamada desde la lista.
 
-## Hueco y espera
+## Huecos
 
-1. Pulsa «Proponer» para ofrecer la hora libre a la primera persona con permiso.
-2. Anota si acepta o no puede. Si no puede, la pantalla pasa a la siguiente persona con permiso.
-3. Marca o desmarca el permiso de cada persona en la lista de espera.
-4. «Acepta» y «No puede» no se corrigen. Para repetirlo, pulsa «Empezar de nuevo», que borra también las llamadas anotadas.
+1. Abre «Huecos». Pulsa «Anotar cancelación» para liberar la cita de Lía en Norte.
+2. Pulsa «Proponer» para ofrecerla a quien tiene permiso y cumple los requisitos de tratamiento, centro y horario.
+3. Anota si acepta o no puede. Si no puede, la pantalla pasa a la siguiente.
+4. Si te has equivocado, pulsa «Corregir». Esa persona vuelve a estar por responder.
+5. Marca o desmarca el permiso de cada persona en la lista. Si la hora no le sirve, su hoja dice por qué.
 
 ## Qué debes saber
 
 - No envía mensajes. El texto del aviso solo se lee en pantalla.
 - No guarda nada en el disco. Al cerrarla, los cambios se pierden.
+- Solo se abre desde este ordenador. Con `--sitio NOMBRE` la enseña un servidor web HTTPS de este mismo ordenador. Cada visitante ve sus propios datos inventados, con una cookie al azar que caduca a las dos horas. Los buscadores no la guardan.
 - Usa una cookie sin datos. Con ella, el botón «Atrás» no enseña una pantalla antigua.
 - No uses datos de pacientes reales.
 - Un doble clic cuenta como uno. Si esa persona ya ha cambiado en otra página, el clic no guarda nada y la pantalla lo dice.

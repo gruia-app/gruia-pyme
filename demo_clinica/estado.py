@@ -23,10 +23,12 @@ SEGUNDOS_OTRA_LLAMADA = 2.0
 DIAS_MAXIMOS = 182
 
 HORAS = ("9:30", "10:30", "11:30", "12:30", "16:00", "17:00", "18:00")
-HORA_LIBRE, GABINETE_LIBRE = "11:30", 3
-# Una fila por gabinete. None es la hora libre.
+# Cada fila del tablero es una cabina de uno de los dos centros.
+CABINAS = (("Centro", 1), ("Centro", 2), ("Norte", 1))
+HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE = "11:30", "Norte", 1
+# None identifica la cita que se puede cancelar.
 CITAS = (
-    ("Alba C.", "Luis T.", "Eva G.", "Julia N.", "Paula I.", "Víctor L.", "Noa F."),
+    ("Nora C.", "Iván T.", "Lola G.", "Aina N.", "Saúl I.", "Gala L.", "Marc F."),
     ("Hugo N.", "Irene F.", "Sofía E.", "Raúl M.", "Jorge Q.", "Olga N.", "Leo E."),
     ("Bea H.", "Dani R.", None, "Óscar D.", "Rubén D.", "Julio M.", "Sara S."),
 )
@@ -38,8 +40,9 @@ DROP TABLE IF EXISTS personas;
 DROP TABLE IF EXISTS hueco;
 CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, importe INTEGER, entregado TEXT, version TEXT, anotado TEXT);
 CREATE TABLE llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, presupuesto INTEGER, fecha TEXT, resultado TEXT, proxima TEXT);
-CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT);
-CREATE TABLE hueco (fecha TEXT, hora TEXT, gabinete INTEGER, clinica TEXT, alterna INTEGER DEFAULT 0);
+CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT,
+  tratamiento TEXT, centro TEXT, franja TEXT);
+CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, reservada TEXT DEFAULT 'Lía B.', tratamiento TEXT DEFAULT 'Primera visita', alterna INTEGER DEFAULT 0);
 """
 
 # Las fechas son días laborables respecto a hoy: -1 es el anterior y 1 es el siguiente.
@@ -54,8 +57,14 @@ PRESUPUESTOS = (
     ("Elena C.", 890, -13, (-2, "pide cita", None)),
     ("Sergio L.", 2100, -9, (-5, "no le interesa", None)),
 )
-# Nombre, día en que se apuntó y si ha dado permiso para avisarle.
-PERSONAS = (("Rosa G.", -21, 0), ("Pablo S.", -17, 1), ("Inés M.", -11, 1), ("Tomás H.", -7, 0), ("Clara V.", -5, 1))
+# Nombre, día en que se apuntó, permiso para avisarle, qué espera, a qué centro va y a qué horas. Sin centro o sin franja, le da igual.
+PERSONAS = (
+    ("Rosa G.", -21, 0, "Primera visita", "", ""),
+    ("Pablo S.", -17, 1, "Primera visita", "", "mañana"),
+    ("Inés M.", -11, 1, "Primera visita", "Norte", ""),
+    ("Tomás H.", -7, 1, "Láser", "Centro", ""),
+    ("Clara V.", -5, 1, "Revisión", "", ""),
+)
 
 FESTIVOS_FIJOS = {(1, 1), (1, 6), (5, 1), (8, 15), (10, 12), (11, 1), (12, 6), (12, 8), (12, 25)}
 
@@ -122,15 +131,17 @@ class Demo:
                 )
                 if llamada:
                     self._guardar_llamada(n, fecha(llamada[0]), llamada[1], fecha(llamada[2]))
-            for nombre, apuntada, permiso in PERSONAS:
+            for nombre, apuntada, permiso, tratamiento, centro, franja in PERSONAS:
                 self.conn.execute(
-                    "INSERT INTO personas (nombre, apuntada, permiso, version) VALUES (?, ?, ?, ?)",
-                    (nombre, fecha(apuntada), permiso, secrets.token_hex(4)),
+                    "INSERT INTO personas (nombre, apuntada, permiso, version, tratamiento, centro, franja) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (nombre, fecha(apuntada), permiso, secrets.token_hex(4), tratamiento, centro, franja),
                 )
             self.conn.execute(
-                "INSERT INTO hueco (fecha, hora, gabinete, clinica) VALUES (?, ?, ?, ?)",
-                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, GABINETE_LIBRE, CLINICA),
+                "INSERT INTO hueco (fecha, hora, centro, cabina, clinica) VALUES (?, ?, ?, ?, ?)",
+                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA),
             )
+            # Lo que había antes de cada respuesta, para poder corregirla.
+            self.antes_hueco: list[tuple[str, dict[int, str], int]] = []
             self.ultimo_envio: tuple | None = None
             self.ultimo_clic: tuple | None = None
             self.llamada_en = self.reloj()
@@ -250,13 +261,51 @@ class Demo:
         with self.cerrojo:
             datos = dict(self.conn.execute("SELECT * FROM hueco").fetchone(), version=self.version)
             personas = [dict(f) for f in self.conn.execute("SELECT * FROM personas ORDER BY apuntada, id")]
+        for persona in personas:
+            persona["pega"] = self._pega(persona, datos)
         datos["personas"] = personas
         datos["propuesta"] = next((p for p in personas if p["situacion"] == "propuesta"), None)
         datos["aceptada"] = next((p for p in personas if p["situacion"] == "acepta"), None)
-        datos["siguiente"] = next((p for p in personas if p["situacion"] == "espera" and p["permiso"]), None)
-        datos["en_espera"] = any(p["situacion"] == "espera" for p in personas)
+        datos["siguiente"] = None if datos["reservada"] else next((p for p in personas if p["situacion"] == "espera" and p["permiso"] and not p["pega"]), None)
+        datos["en_espera"] = any(p["situacion"] == "espera" and not p["pega"] for p in personas)
         datos["han_dicho_no"] = any(p["situacion"] == "no puede" for p in personas)
+        datos["corregible"] = self.antes_hueco[-1][0] if self.antes_hueco else ""
         return datos
+
+    @staticmethod
+    def _pega(persona: dict, hueco: dict) -> str:
+        """Por qué esa hora no le sirve a esa persona. Vacío si le sirve."""
+        if persona["centro"] and persona["centro"] != hueco["centro"]:
+            return f"Solo {persona['centro']}"
+        franja = "mañana" if int(hueco["hora"].split(":")[0]) < 14 else "tarde"
+        if persona["franja"] and persona["franja"] != franja:
+            return f"Solo {persona['franja']}s"
+        if persona["tratamiento"] != hueco["tratamiento"]:
+            return "Otra cita"
+        return ""
+
+    def cancelar(self) -> bool:
+        """Libera la reserva original una sola vez. Una aceptación posterior queda a salvo."""
+        with self.cerrojo, self.conn:
+            if not self.conn.execute("UPDATE hueco SET reservada = NULL WHERE reservada IS NOT NULL").rowcount:
+                return False
+            self._cambiar_version()
+            return True
+
+    def corregir_respuesta(self) -> bool:
+        """Deshace la última respuesta del hueco: esa persona vuelve a estar por responder."""
+        with self.cerrojo, self.conn:
+            if not self.antes_hueco:
+                return False
+            _, situaciones, alterna = self.antes_hueco.pop()
+            # Quien entró en la lista después no está en la copia: si tenía la hora propuesta, vuelve a esperar.
+            self.conn.execute("UPDATE personas SET situacion = 'espera' WHERE situacion = 'propuesta'")
+            for persona_id, situacion in situaciones.items():
+                self.conn.execute("UPDATE personas SET situacion = ? WHERE id = ?", (situacion, persona_id))
+            # El botón «Corregir» no puede caer donde van a salir «Acepta» y «No puede».
+            self.conn.execute("UPDATE hueco SET alterna = ?", (alterna,))
+            self._cambiar_version()
+            return True
 
     def pulsar(self, accion: str, persona_id: int, version: str) -> bool:
         """Aplica un clic de la pantalla del hueco. Devuelve False si no cuenta y no guarda nada.
@@ -279,8 +328,12 @@ class Demo:
                 hecho = bool(persona) and persona["version"] == version and self.guardar_permiso(persona_id, accion == "dar-permiso")
             elif version != self.version:
                 hecho = False
+            elif accion == "cancelar":
+                hecho = self.cancelar()
             elif accion == "proponer":
                 hecho = self.proponer()
+            elif accion == "corregir":
+                hecho = self.corregir_respuesta()
             else:
                 hecho = accion in ("acepta", "no-puede") and self.responder(persona_id, accion == "acepta")
             if hecho:
@@ -314,11 +367,14 @@ class Demo:
     def responder(self, persona_id: int, acepta: bool) -> bool:
         """Anota la respuesta de quien tiene la propuesta. Si no puede, propone a la persona siguiente."""
         with self.cerrojo, self.conn:
+            antes = self.hueco()
             cambio = self.conn.execute(
                 "UPDATE personas SET situacion = ? WHERE id = ? AND situacion = 'propuesta'",
                 ("acepta" if acepta else "no puede", persona_id),
             )
             if cambio.rowcount:
+                situaciones = {p["id"]: p["situacion"] for p in antes["personas"]}
+                self.antes_hueco.append((antes["propuesta"]["nombre"], situaciones, antes["alterna"]))
                 self._cambiar_version(persona_id)
                 if not acepta:
                     # Los botones cambian de sitio con cada persona.

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import secrets
 import sys
+import threading
+import time
+from typing import Callable
 import urllib.parse
 
 from demo_clinica.estado import Demo
@@ -14,6 +18,9 @@ from demo_clinica.pantallas import MENU, leer_fecha, pantalla_hueco, pantalla_pr
 
 DIRECCION = "127.0.0.1"
 MAX_CUERPO = 8192
+# Con «--sitio», cada visitante tiene sus propios datos inventados. Los más antiguos se olvidan.
+MAX_VISITANTES = 200
+SEGUNDOS_VISITANTE = 2 * 60 * 60
 CSP = (
     "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; "
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
@@ -42,7 +49,34 @@ def _entero(texto: str) -> int:
     return int(texto) if texto.isascii() and texto.isdigit() and len(texto) < 10 else 0
 
 
-def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPRequestHandler]:
+class Visitantes:
+    """Una demostración por visitante, en memoria y con un tope."""
+
+    def __init__(self, reloj: Callable[[], float] = time.monotonic, tope: int = MAX_VISITANTES):
+        self.reloj, self.tope = reloj, tope
+        self.cerrojo = threading.Lock()
+        self.demos: OrderedDict[str, tuple[float, Demo]] = OrderedDict()
+
+    def buscar(self, clave: str) -> tuple[str, Demo]:
+        """Devuelve la demostración de esa clave. Si no existe, crea otra con una clave nueva al azar."""
+        with self.cerrojo:
+            ahora = self.reloj()
+            while self.demos and ahora - next(iter(self.demos.values()))[0] > SEGUNDOS_VISITANTE:
+                self.demos.popitem(last=False)
+            demo = self.demos.pop(clave)[1] if clave in self.demos else None
+            if demo is None:
+                clave, demo = secrets.token_urlsafe(16), Demo()
+                while len(self.demos) >= self.tope:
+                    # Primero salen las que nadie ha tocado: un robot que solo mira no borra lo que hace una persona.
+                    sin_tocar = (c for c, (_, d) in self.demos.items() if d.sin_cambios)
+                    self.demos.pop(next(sin_tocar, None) or next(iter(self.demos)))
+            self.demos[clave] = (ahora, demo)
+            return clave, demo
+
+
+def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") -> type[BaseHTTPRequestHandler]:
+    """Con «sitio», atiende solo a ese nombre por HTTPS, detrás de un servidor web de este mismo ordenador."""
+    comun, visitantes = demo, Visitantes()
     estaticos = rutas_estaticas(personajes)
 
     def hay_personajes() -> bool:
@@ -50,6 +84,18 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
         return all((personajes / f"{n}.webp").is_file() for n in IMAGENES_PERSONAJES)
 
     class Manejador(BaseHTTPRequestHandler):
+        galleta = ""
+
+        def _demo(self) -> Demo:
+            """Los datos de quien pide la página. En este ordenador son siempre los mismos."""
+            if not sitio:
+                return comun
+            trozos = (t.strip().partition("=") for t in self.headers.get("Cookie", "").split(";"))
+            clave = next((valor for nombre, _, valor in trozos if nombre == "visita"), "")
+            # Se manda siempre: así caduca a las dos horas de la última visita, igual que los datos.
+            self.galleta, suya = visitantes.buscar(clave)
+            return suya
+
         def log_message(self, format: str, *args) -> None:  # noqa: A002
             return
 
@@ -62,9 +108,13 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", cache)
             self.send_header("Content-Security-Policy", CSP)
+            if sitio:
+                self.send_header("X-Robots-Tag", "noindex, nofollow")
+            if self.galleta:
+                self.send_header("Set-Cookie", f"visita={self.galleta}; Path=/; Max-Age={SEGUNDOS_VISITANTE}; HttpOnly; Secure; SameSite=Lax")
             if self.command == "POST":
                 # Con una cookie nueva, el navegador olvida las páginas anteriores: «Atrás» enseña lo que hay ahora.
-                self.send_header("Set-Cookie", f"envio={secrets.token_hex(4)}; Path=/; HttpOnly; SameSite=Strict")
+                self.send_header("Set-Cookie", f"envio={secrets.token_hex(4)}; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if sitio else ""))
             if destino:
                 self.send_header("Location", destino)
             self.send_header("Content-Type", tipo)
@@ -96,12 +146,16 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
 
         def _es_local(self) -> bool:
             """Rechaza lo que llega con otro nombre de servidor o desde una web ajena."""
+            self.galleta = ""
             puerto = self.server.server_address[1]
             nombres = {nombre if puerto == 80 else f"{nombre}:{puerto}" for nombre in (DIRECCION, "localhost")}
+            origenes = {f"http://{n}" for n in nombres}
+            if sitio:
+                nombres, origenes = {sitio}, {f"https://{sitio}"}
             origen = self.headers.get("Origin")
-            if self.headers.get("Host", "").lower() in nombres and (origen is None or origen.lower() in {f"http://{n}" for n in nombres}):
+            if self.headers.get("Host", "").lower() in nombres and (origen is None or origen.lower() in origenes):
                 return True
-            self._responder(403, "Esta demostración solo se usa desde este ordenador.", "text/plain; charset=utf-8")
+            self._responder(403, "Esta demostración no se abre desde aquí." if sitio else "Esta demostración solo se usa desde este ordenador.", "text/plain; charset=utf-8")
             return False
 
         def do_GET(self) -> None:
@@ -122,11 +176,11 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
                 self._responder(303, destino="/presupuestos")
             elif url.path == "/presupuestos":
                 pagina = pantalla_presupuestos(
-                    demo, numero("ver"), numero("anotar"), mensaje, numero("de"), numero("corregir"), consulta.get("fecha", ""), hay_personajes()
+                    self._demo(), numero("ver"), numero("anotar"), mensaje, numero("de"), numero("corregir"), consulta.get("fecha", ""), hay_personajes()
                 )
                 self._responder(200, pagina)
             elif url.path == "/hueco":
-                self._responder(200, pantalla_hueco(demo, mensaje, personajes=hay_personajes()))
+                self._responder(200, pantalla_hueco(self._demo(), mensaje, personajes=hay_personajes()))
             elif url.path in estaticos:
                 self._estatico(url.path)
             else:
@@ -141,8 +195,12 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
             def campo(nombre: str) -> str:
                 return campos.get(nombre, [""])[0]
 
+            if self.path not in ("/presupuestos/anotar", "/hueco", "/reiniciar"):
+                self._no_existe()
+                return
+            demo = self._demo()
             if self.path == "/presupuestos/anotar":
-                self._anotar(_entero(campo("id")), campo("resultado"), campo("dia"), campo("otro"), campo("version"), campo("corrige") == "1")
+                self._anotar(demo, _entero(campo("id")), campo("resultado"), campo("dia"), campo("otro"), campo("version"), campo("corrige") == "1")
             elif self.path == "/hueco":
                 accion, persona = campo("accion"), _entero(campo("persona"))
                 hecho = demo.pulsar(accion, persona, campo("version"))
@@ -150,14 +208,12 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES) -> type[BaseHTTPR
                 ancla = f"#permiso-{persona}" if accion.endswith("-permiso") else ""
                 # Si el clic no cuenta, la pantalla va al mensaje que lo dice.
                 self._responder(303, destino=f"/hueco{ancla}" if hecho else "/hueco?mensaje=cambio#mensaje")
-            elif self.path == "/reiniciar":
+            else:
                 demo.reiniciar()
                 volver = campo("volver") if campo("volver") in dict(MENU) else "/presupuestos"
                 self._responder(303, destino=f"{volver}?mensaje=reinicio")
-            else:
-                self._no_existe()
 
-        def _anotar(self, numero: int, resultado: str, dia: str, otro: str, version: str, corrige: bool) -> None:
+        def _anotar(self, demo: Demo, numero: int, resultado: str, dia: str, otro: str, version: str, corrige: bool) -> None:
             es_otro = dia == "otro"
             try:
                 clave, de = demo.enviar_llamada(numero, resultado, otro if es_otro else dia, version, corrige)
@@ -196,11 +252,11 @@ class Servidor(ThreadingHTTPServer):
             self.demo.cerrar()
 
 
-def crear_servidor(puerto: int, demo: Demo | None = None, personajes: Path = PERSONAJES) -> Servidor:
+def crear_servidor(puerto: int, demo: Demo | None = None, personajes: Path = PERSONAJES, sitio: str = "") -> Servidor:
     """Prepara el servidor. La dirección no se puede cambiar: la demostración no sale de este ordenador."""
     demo = demo or Demo()
     try:
-        servidor = Servidor((DIRECCION, puerto), crear_manejador(demo, personajes))
+        servidor = Servidor((DIRECCION, puerto), crear_manejador(demo, personajes, sitio.lower()))
     except (OSError, OverflowError):
         demo.cerrar()
         raise
