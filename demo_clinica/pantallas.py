@@ -427,6 +427,8 @@ def pantalla_presupuestos(
 
 
 def _casilla(estado: str, nombre: str) -> str:
+    if estado == "reservada":
+        return f"<b>{_junto(nombre)}</b>"
     if estado == "cubierto":
         return f'<b class="puesta">{_esc(nombre)}</b>'
     if estado == "propuesto":
@@ -498,7 +500,17 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
         return [f'<div class="bloque"><h2>{titulo}</h2>{seguir}{corregir}</div>', f'<div class="aviso nota"><p>{nota}</p></div>']
 
     clase, pestana, mano = "", f"{hueco['hora']}, hora libre", hueco["hora"]
-    if aceptada:
+    falta = next((v for v in demo.visitas() if v["situacion"] in ("no vino", "avisada") and v["permiso"]), None)
+    enlace_falta = (f'<a class="enlace" href="/resenas?ver={falta["id"]}">Reserva web · {_junto(falta["nombre"])} no vino</a>'
+                    if falta else "")
+    if hueco["reservada"]:
+        estado, pestana = "reservada", f"{hora}, reservada"
+        titulo = f"{_junto(hueco['reservada'])} cancela su cita"
+        partes = [f"""<div class="bloque"><h2>{_esc(hueco["centro"])} · {hora} · {_esc(hueco["tratamiento"])}</h2>
+<p>La cita sigue en la agenda. Ana lleva la lista de los dos centros.</p>
+{formulario}<button class="boton" name="accion" value="cancelar">Anotar cancelación</button></form></div>""",
+                  f'<div class="aviso nota"><p>En Centro sigue la limpieza facial.</p>{enlace_falta}</div>']
+    elif aceptada:
         estado, pestana = "cubierto", f"{hueco['hora']}, ocupada"
         titulo = f"{_junto(aceptada['nombre'])} viene {_esc(dia)} {a_la_hora}"
         clase = " largo" if dia not in ("hoy", "mañana") else ""
@@ -511,7 +523,7 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
 {formulario}<input type="hidden" name="persona" value="{_esc(propuesta["id"])}"><div class="dos"><button class="boton" name="accion" value="acepta">Acepta</button><button class="boton claro" name="accion" value="no-puede">No puede</button></div></form>{corregir}</div>"""]
     elif siguiente:
         estado, titulo, nombre = "libre", f"Queda libre la hora de&nbsp;las&nbsp;{hora}", _junto(siguiente["nombre"])
-        partes = [f"""<div class="bloque"><h2>Le toca a {nombre}</h2><p>Han cancelado en el centro {_esc(hueco["centro"])}. Es la primera persona con permiso a la que le sirve esa hora.</p>
+        partes = [f"""<div class="bloque"><h2>Le toca a {nombre}</h2><p>{_esc(hueco["tratamiento"])} en {_esc(hueco["centro"])}. Es la primera persona con permiso que puede venir a esa hora.</p>
 {formulario}<button class="boton" name="accion" value="proponer">Proponer a {nombre}</button></form></div>""", aviso]
     elif not hueco["en_espera"]:
         estado, titulo = "nadie", f"Nadie puede venir {a_la_hora}"
@@ -527,7 +539,7 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
         partes.reverse()
 
     nombre = (aceptada or propuesta or {"nombre": ""})["nombre"]
-    casilla = _casilla(estado, nombre)
+    casilla = _casilla(estado, hueco["reservada"] or nombre)
     larga = fecha_larga(hueco["fecha"])
     letrero = f"{dia.capitalize()}, {larga}" if dia in ("hoy", "mañana") else larga.capitalize()
     agenda = f"Agenda de {dia}" if dia in ("hoy", "mañana") else f"Agenda del {larga}"
@@ -544,7 +556,7 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
 {_tablero(hueco, casilla)}
 </section>
 <aside class="espera" aria-label="Lista de espera">
-<h2>Lista de espera, por orden de llegada</h2>
+<h2>Lista de Ana · Por orden de llegada</h2>
 <ol>
 {lista}</ol>
 </aside>"""
@@ -595,15 +607,15 @@ def _cola_visita(visita: dict, hoy: date) -> str:
 
 def _pasos_visita(visita: dict) -> str:
     pasos = [("Visita", f"{visita['tratamiento']}, a las {visita['hora']}")]
-    if visita["situacion"] in FALTAS:
+    if not visita["permiso"]:
+        pasos.append(("Permiso", "No ha dado permiso para escribirle"))
+    elif visita["situacion"] in FALTAS:
         pasos.append(("Falta", "Pidió la cita en la web y no vino"))
         if visita["situacion"] == "no vino":
             pasos.append(("Ahora", "Toca ofrecerle otra hora"))
         else:
             pasos.append(("Mensaje", "Ya se le ha ofrecido otra hora"))
             pasos.append(("Respuesta", COMO_FUE[visita["respuesta"]]) if visita["respuesta"] else ("Ahora", "Falta que responda"))
-    elif not visita["permiso"]:
-        pasos.append(("Permiso", "No ha dado permiso para escribirle"))
     elif visita["situacion"] == "por preguntar":
         pasos.append(("Ahora", "Toca preguntarle qué tal"))
     else:
@@ -614,7 +626,7 @@ def _pasos_visita(visita: dict) -> str:
     if visita["llamada"]:
         pasos.append(("Llamada", "Ya se ha hablado con esta persona"))
     elif visita["por_llamar"]:
-        pasos.append(("Aviso", "Quien lleva la clínica tiene que llamar hoy"))
+        pasos.append(("Aviso", "El responsable debe llamar hoy"))
     return "\n".join(f"<li><b>{_esc(f)}</b> {_esc(t)}</li>" for f, t in pasos)
 
 
@@ -634,7 +646,7 @@ def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
         return f"""<div class="aviso"><p>Sin permiso no se le escribe. Puedes preguntarle en persona la próxima vez que venga.</p></div>
 <div class="llamada">{enlaces}</div>"""
     if visita["situacion"] == "no vino":
-        return con_texto("Texto para ofrecerle otra hora, solo para leer", texto_falta(visita, hoy), "avisar", "Ya le he escrito")
+        return con_texto("Texto para ofrecerle otra hora, solo para leer", texto_falta(visita, hoy), "avisar", "Anotar aviso")
     if visita["situacion"] == "avisada":
         return f"""<div class="llamada">
 <h2>¿Qué ha respondido {_junto(_de_pila(visita["nombre"]))}?</h2>
@@ -644,7 +656,7 @@ def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
 <button class="papel rosa" name="accion" value="sin respuesta">No contesta</button>
 </div></form>{enlaces}</div>"""
     if visita["situacion"] == "por preguntar":
-        return con_texto("Texto de la pregunta, solo para leer", texto_pregunta(visita, hoy), "preguntar", "Ya se lo he preguntado")
+        return con_texto("Texto de la pregunta, solo para leer", texto_pregunta(visita, hoy), "preguntar", "Anotar pregunta")
     if visita["situacion"] == "preguntada":
         papeles = "".join(
             f'<button class="papel {color}" name="accion" value="{valor}">{texto} <small>{"Avisa para llamar hoy" if valor in ("regular", "mal") else "Sin aviso"}</small></button>\n'
@@ -655,13 +667,13 @@ def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
 {formulario}<div class="resultados">
 {papeles}</div></form>{enlaces}</div>"""
     if visita["situacion"] == "respondida":
-        return con_texto("Invitación para Google, el mismo texto para todo el mundo", texto_invitacion(visita), "invitar", "Ya le he invitado")
+        return con_texto("Invitación para Google, el mismo texto para todo el mundo", texto_invitacion(visita), "invitar", "Anotar invitación")
     if visita["por_llamar"]:
         return f"""<div class="aviso"><p>Llama hoy y escucha. La reseña es suya: no le pidas que la cambie ni que la quite.</p></div>
-<div class="llamada">{formulario}<button class="boton" name="accion" value="llamada">Ya he llamado</button></form>{enlaces}</div>"""
+<div class="llamada">{formulario}<button class="boton" name="accion" value="llamada">Anotar llamada</button></form>{enlaces}</div>"""
     if visita["respuesta"] == "otra cita":
         return f"""<div class="aviso"><p>Ya está en la lista de espera, la última. Se le propondrá una hora cuando le toque.</p></div>
-<div class="llamada"><a class="boton" href="/hueco">Ver la hora libre</a>{enlaces}</div>"""
+<div class="llamada"><a class="boton" href="/hueco">Ver la agenda</a>{enlaces}</div>"""
     cierre = "Con esta persona ya está todo hecho."
     return f"""<div class="aviso"><p>{cierre}</p></div>
 <div class="llamada">{enlaces}</div>"""

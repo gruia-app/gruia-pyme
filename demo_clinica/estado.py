@@ -26,7 +26,7 @@ HORAS = ("9:30", "10:30", "11:30", "12:30", "16:00", "17:00", "18:00")
 # Cada fila del tablero es una cabina de uno de los dos centros.
 CABINAS = (("Centro", 1), ("Centro", 2), ("Norte", 1))
 HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE = "11:30", "Norte", 1
-# None es la hora libre.
+# None identifica la cita que se puede cancelar.
 CITAS = (
     ("Nora C.", "Iván T.", "Lola G.", "Aina N.", "Saúl I.", "Gala L.", "Marc F."),
     ("Hugo N.", "Irene F.", "Sofía E.", "Raúl M.", "Jorge Q.", "Olga N.", "Leo E."),
@@ -43,7 +43,7 @@ CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, importe INTEGER,
 CREATE TABLE llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, presupuesto INTEGER, fecha TEXT, resultado TEXT, proxima TEXT);
 CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT,
   tratamiento TEXT, centro TEXT, franja TEXT, visita INTEGER);
-CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, alterna INTEGER DEFAULT 0);
+CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, reservada TEXT DEFAULT 'Lía B.', tratamiento TEXT DEFAULT 'Primera visita', alterna INTEGER DEFAULT 0);
 CREATE TABLE visitas (id INTEGER PRIMARY KEY, nombre TEXT, hora TEXT, fecha TEXT, tratamiento TEXT, permiso INTEGER, situacion TEXT,
   respuesta TEXT, llamada INTEGER DEFAULT 0, version TEXT);
 """
@@ -62,15 +62,15 @@ PRESUPUESTOS = (
 )
 # Nombre, día en que se apuntó, permiso para avisarle, qué espera, a qué centro va y a qué horas. Sin centro o sin franja, le da igual.
 PERSONAS = (
-    ("Rosa G.", -21, 0, "Limpieza facial", "", ""),
+    ("Rosa G.", -21, 0, "Primera visita", "", ""),
     ("Pablo S.", -17, 1, "Primera visita", "", "mañana"),
-    ("Inés M.", -11, 1, "Láser", "Norte", ""),
+    ("Inés M.", -11, 1, "Primera visita", "Norte", ""),
     ("Tomás H.", -7, 1, "Láser", "Centro", ""),
     ("Clara V.", -5, 1, "Revisión", "", ""),
 )
 
 # Las visitas terminadas: nombre, día, hora, tratamiento, permiso para escribirle, situación y respuesta.
-# El día 0 es hoy, o el último de trabajo si hoy no se trabaja. El -1 es el anterior.
+# La demostración muestra ayer y hoy, también en fin de semana.
 VISITAS = (
     ("Alba C.", -1, "9:30", "Limpieza facial", 1, "por preguntar", None),
     ("Luis T.", 0, "10:30", "Láser", 1, "por preguntar", None),
@@ -87,7 +87,7 @@ TEXTO_PREGUNTA = "Hola, {nombre}. Te escribimos de {clínica}. ¿Qué tal te fue
 RESPUESTAS_FALTA = ("otra cita", "no quiere", "sin respuesta")
 TEXTO_FALTA = "Hola, {nombre}. Te esperábamos {día} en {clínica}. Si te sigue interesando, te buscamos otra hora. ¿Qué día te viene bien?"
 # Un solo texto para todo el mundo: no depende de lo que haya respondido ni de si ha respondido.
-TEXTO_INVITACION = "Gracias por venir, {nombre}. Si te apetece, deja tu opinión en Google, sea la que sea. Aquí tienes el enlace."
+TEXTO_INVITACION = "Gracias por venir, {nombre}. Si te apetece, deja tu opinión en Google, sea la que sea. [Enlace de ejemplo]"
 
 FESTIVOS_FIJOS = {(1, 1), (1, 6), (5, 1), (8, 15), (10, 12), (11, 1), (12, 6), (12, 8), (12, 25)}
 
@@ -163,11 +163,11 @@ class Demo:
                 "INSERT INTO hueco (fecha, hora, centro, cabina, clinica) VALUES (?, ?, ?, ?, ?)",
                 (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA),
             )
-            ultimo = 0 if es_laborable(hoy) else -1
+
             for nombre, dia, hora, tratamiento, permiso, situacion, respuesta in VISITAS:
                 self.conn.execute(
                     "INSERT INTO visitas (nombre, hora, fecha, tratamiento, permiso, situacion, respuesta, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (nombre, hora, fecha(ultimo + dia), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
+                    (nombre, hora, (hoy + timedelta(days=dia)).isoformat(), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
                 )
             # Lo que había antes de cada respuesta, para poder corregirla.
             self.antes_hueco: list[tuple[str, dict[int, str], int]] = []
@@ -298,7 +298,7 @@ class Demo:
         datos["personas"] = personas
         datos["propuesta"] = next((p for p in personas if p["situacion"] == "propuesta"), None)
         datos["aceptada"] = next((p for p in personas if p["situacion"] == "acepta"), None)
-        datos["siguiente"] = next((p for p in personas if p["situacion"] == "espera" and p["permiso"] and not p["pega"]), None)
+        datos["siguiente"] = None if datos["reservada"] else next((p for p in personas if p["situacion"] == "espera" and p["permiso"] and not p["pega"]), None)
         datos["en_espera"] = any(p["situacion"] == "espera" and not p["pega"] for p in personas)
         datos["han_dicho_no"] = any(p["situacion"] == "no puede" for p in personas)
         datos["corregible"] = self.antes_hueco[-1][0] if self.antes_hueco else ""
@@ -312,7 +312,17 @@ class Demo:
         franja = "mañana" if int(hueco["hora"].split(":")[0]) < 14 else "tarde"
         if persona["franja"] and persona["franja"] != franja:
             return f"Solo {persona['franja']}s"
+        if persona["tratamiento"] != hueco["tratamiento"]:
+            return "Otra cita"
         return ""
+
+    def cancelar(self) -> bool:
+        """Libera la reserva original una sola vez. Una aceptación posterior queda a salvo."""
+        with self.cerrojo, self.conn:
+            if not self.conn.execute("UPDATE hueco SET reservada = NULL WHERE reservada IS NOT NULL").rowcount:
+                return False
+            self._cambiar_version()
+            return True
 
     def corregir_respuesta(self) -> bool:
         """Deshace la última respuesta del hueco: esa persona vuelve a estar por responder."""
@@ -350,6 +360,8 @@ class Demo:
                 hecho = bool(persona) and persona["version"] == version and self.guardar_permiso(persona_id, accion == "dar-permiso")
             elif version != self.version:
                 hecho = False
+            elif accion == "cancelar":
+                hecho = self.cancelar()
             elif accion == "proponer":
                 hecho = self.proponer()
             elif accion == "corregir":

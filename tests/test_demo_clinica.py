@@ -58,6 +58,8 @@ class Reloj:
 
 def nueva_demo(hoy: date = HOY, paso: float = 5) -> Demo:
     demo = Demo(hoy=lambda: hoy, reloj=Reloj(paso))
+    demo.cancelar()
+    demo.sin_cambios = True
     unittest.addModuleCleanup(demo.cerrar)
     return demo
 
@@ -307,7 +309,7 @@ class PresupuestosTests(unittest.TestCase):
         self.assertIn(f'href="/presupuestos?ver={ANDRES}&amp;mensaje=cancelado">Cancelar', pantalla_presupuestos(demo, anotar=ANDRES))
 
     def test_empezar_de_nuevo_solo_se_dice_si_nada_ha_cambiado(self) -> None:
-        for cambiar in (lambda d: d.anotar_llamada(ANDRES, "pide cita"), lambda d: d.proponer(), lambda d: permiso(d, ROSA)):
+        for cambiar in (lambda d: d.anotar_llamada(ANDRES, "pide cita"), lambda d: d.cancelar(), lambda d: permiso(d, ROSA)):
             demo = nueva_demo()
             demo.reiniciar()
             for pantalla in (pantalla_presupuestos, pantalla_hueco):
@@ -455,9 +457,9 @@ class HuecoTests(unittest.TestCase):
         while demo.hueco()["propuesta"]:
             propuestas.append(demo.hueco()["propuesta"]["id"])
             demo.responder(propuestas[-1], acepta=False)
-        self.assertEqual(propuestas, [ROSA, PABLO, INES, CLARA])
+        self.assertEqual(propuestas, [ROSA, PABLO, INES])
         self.assertIn("<span>Solo Centro</span>", pantalla_hueco(demo))
-        for campo, valor, pega in (("franja", "tarde", "Solo tardes"), ("centro", "Norte", ""), ("centro", "Centro", "Solo Centro")):
+        for campo, valor, pega in (("tratamiento", "Láser", "Otra cita"), ("franja", "tarde", "Solo tardes"), ("centro", "Norte", ""), ("centro", "Centro", "Solo Centro")):
             demo = nueva_demo()
             demo.conn.execute(f"UPDATE personas SET {campo} = ? WHERE id = ?", (valor, PABLO))
             self.assertEqual(demo.hueco()["personas"][1]["pega"], pega)
@@ -491,7 +493,7 @@ class HuecoTests(unittest.TestCase):
     def test_el_segundo_clic_sobre_la_pagina_nueva_no_cuenta(self) -> None:
         demo, reloj = demo_parada()
         self.assertTrue(demo.pulsar("proponer", 0, demo.version))
-        for elegida, siguiente in ((PABLO, INES), (INES, CLARA)):
+        for elegida, siguiente in ((PABLO, INES), (INES, None)):
             reloj.ahora += 0.9
             for accion in ("acepta", "no-puede"):
                 self.assertFalse(demo.pulsar(accion, elegida, demo.version))
@@ -500,7 +502,7 @@ class HuecoTests(unittest.TestCase):
             self.assertEqual(demo.hueco()["propuesta"]["id"], elegida)
             reloj.ahora += 0.1
             self.assertTrue(demo.pulsar("no-puede", elegida, demo.version))
-            self.assertEqual(demo.hueco()["propuesta"]["id"], siguiente)
+            self.assertEqual((demo.hueco()["propuesta"] or {}).get("id"), siguiente)
 
     def test_el_mismo_envio_repetido_cuenta_una_vez(self) -> None:
         demo, reloj = demo_parada()
@@ -560,9 +562,7 @@ class HuecoTests(unittest.TestCase):
         demo.responder(PABLO, acepta=False)
         self.assertTrue(boton_antes_del_aviso())
         demo.responder(INES, acepta=False)
-        self.assertFalse(boton_antes_del_aviso())
         # Si se vuelve a proponer más tarde, tampoco coincide con «Proponer».
-        demo.responder(CLARA, acepta=False)
         permiso(demo, ROSA)
         self.assertTrue(boton_antes_del_aviso())
         demo.proponer()
@@ -613,8 +613,8 @@ class HuecoTests(unittest.TestCase):
 
     def test_cada_pliegue_tiene_su_casilla(self) -> None:
         pagina = pantalla_hueco(nueva_demo())
-        self.assertEqual(pagina.count('role="checkbox"'), 4)
-        self.assertEqual(pagina.count('aria-checked="true"'), 3)
+        self.assertEqual(pagina.count('role="checkbox"'), 3)
+        self.assertEqual(pagina.count('aria-checked="true"'), 2)
         self.assertIn('aria-label="Permiso de Rosa G., sin permiso"', pagina)
 
     def test_texto_unico_del_aviso(self) -> None:
@@ -731,27 +731,27 @@ class ResenasTests(unittest.TestCase):
         self.assertEqual(len(demo.hueco()["personas"]), 5)
         demo.anotar_visita("otra cita", VICTOR)
         demo.proponer()
-        for persona in (PABLO, INES, CLARA):
+        for persona in (PABLO, INES):
             demo.responder(persona, acepta=False)
         self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
         # Con una hora ya propuesta, su respuesta no se deshace desde Reseñas.
         self.assertFalse(demo.visita(VICTOR)["corregible"])
         self.assertFalse(demo.anotar_visita("corregir", VICTOR))
         demo.corregir_respuesta()
-        self.assertEqual(demo.hueco()["propuesta"]["id"], CLARA)
+        self.assertEqual(demo.hueco()["propuesta"]["id"], INES)
         self.assertTrue(demo.anotar_visita("corregir", VICTOR))
 
     def test_corregir_no_deja_la_hora_propuesta_a_dos_personas(self) -> None:
         demo = nueva_demo()
         demo.proponer()
-        for persona in (PABLO, INES, CLARA):
+        for persona in (PABLO, INES):
             demo.responder(persona, acepta=False)
         demo.anotar_visita("avisar", VICTOR)
         demo.anotar_visita("otra cita", VICTOR)
         self.assertTrue(demo.proponer())
         self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
         self.assertTrue(demo.corregir_respuesta())
-        self.assertEqual([p["id"] for p in demo.hueco()["personas"] if p["situacion"] == "propuesta"], [CLARA])
+        self.assertEqual([p["id"] for p in demo.hueco()["personas"] if p["situacion"] == "propuesta"], [INES])
         self.assertEqual(demo.hueco()["personas"][-1]["situacion"], "espera")
         self.assertTrue(demo.visita(VICTOR)["corregible"])
 
@@ -759,8 +759,8 @@ class ResenasTests(unittest.TestCase):
         self.assertEqual({v["fecha"] for v in nueva_demo().visitas()}, {"2026-12-21", "2026-12-22"})
         self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(nueva_demo()))
         domingo = Demo(hoy=lambda: date(2026, 12, 27))
-        self.assertEqual({v["fecha"] for v in domingo.visitas()}, {"2026-12-23", "2026-12-24"})
-        self.assertIn("Visitas del miércoles 23 y del jueves 24.", pantalla_resenas(domingo))
+        self.assertEqual({v["fecha"] for v in domingo.visitas()}, {"2026-12-26", "2026-12-27"})
+        self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(domingo))
 
     def test_los_textos_no_dicen_el_tratamiento(self) -> None:
         for visita in nueva_demo().visitas():
@@ -803,11 +803,21 @@ class SitioTests(unittest.TestCase):
         pagina = self.pedir("GET", "/hueco", Cookie=una)[2]
         version = re.search(r'name="version" value="(\w+)"><button class="boton"', pagina).group(1)
         with mock.patch("demo_clinica.estado.SEGUNDOS_DOBLE_CLIC", 0):
-            estado, cabeceras, _ = self.pedir("POST", "/hueco", {"accion": "proponer", "version": version}, Cookie=una, Origin=f"https://{self.SITIO}")
+            estado, cabeceras, _ = self.pedir("POST", "/hueco", {"accion": "cancelar", "version": version}, Cookie=una, Origin=f"https://{self.SITIO}")
         self.assertEqual((estado, cabeceras["Location"]), (303, "/hueco"))
-        self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=una)[2]), "Falta que responda Pablo S.")
-        self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=otra)[2]), "Queda libre la hora de las 11:30")
-        self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie="visita=inventada")[2]), "Queda libre la hora de las 11:30")
+        self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=una)[2]), "Queda libre la hora de las 11:30")
+        self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=otra)[2]), "Lía B. cancela su cita")
+        self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie="visita=inventada")[2]), "Lía B. cancela su cita")
+
+    def test_sin_cookie_el_proxy_conserva_solo_la_visita_de_la_pestana(self) -> None:
+        pagina = self.pedir("GET", "/hueco")[2]
+        clave = re.search(r'name="demo-visita" content="([^"]+)"', pagina)[1]
+        version = re.search(r'name="version" value="(\w+)"', pagina)[1]
+        cabeceras = {"X-Demo-Visita": clave, "Origin": f"https://{self.SITIO}"}
+        with mock.patch("demo_clinica.estado.SEGUNDOS_DOBLE_CLIC", 0):
+            self.pedir("POST", "/hueco", {"accion": "cancelar", "version": version}, **cabeceras)
+        self.assertIn("Proponer a Pablo", self.pedir("GET", "/hueco", **cabeceras)[2])
+        self.assertNotIn("Proponer a Pablo", self.pedir("GET", "/hueco")[2])
 
     def test_solo_vale_ese_nombre_y_no_se_indexa(self) -> None:
         self.assertEqual(self.pedir("GET", "/hueco")[1]["X-Robots-Tag"], "noindex, nofollow")
@@ -827,7 +837,7 @@ class SitioTests(unittest.TestCase):
         self.assertIn(primera, visitantes.demos)
         self.assertNotIn(segunda, visitantes.demos)
         # Quien ya ha hecho algo no pierde sus datos aunque entren muchas visitas nuevas.
-        demo.proponer()
+        demo.cancelar()
         for _ in range(10):
             visitantes.buscar("")
         self.assertIs(visitantes.buscar(primera)[1], demo)
@@ -1074,7 +1084,12 @@ class RecorridoHttpTests(unittest.TestCase):
         self.revisar_vistas()
 
     def test_recorrido_del_hueco(self) -> None:
-        inicio = self.pedir("/hueco")
+        self.demo.reiniciar()
+        reserva = self.pedir("/hueco")
+        self.assertNotIn('value="proponer"', reserva)
+        self.assertFalse(self.demo.proponer())
+        inicio = self.pulsar(reserva, "Anotar cancelación")
+        self.assertFalse(self.demo.cancelar())
         self.assertEqual(titular(inicio), "Queda libre la hora de las 11:30")
         pagina = self.pulsar(inicio, "Proponer a Pablo&nbsp;S.")
         self.assertEqual(titular(pagina), "Falta que responda Pablo S.")
@@ -1094,23 +1109,23 @@ class RecorridoHttpTests(unittest.TestCase):
         self.assertIn("Es en Norte, cabina&nbsp;1", pagina)
         self.assertNotIn("Hay una hora libre", pagina)
         self.assertIn("viene mañana", self.pulsar(inicio, "Proponer a Pablo&nbsp;S."))
-        self.assertIn("Queda libre", self.pulsar(pagina, "Empezar de nuevo"))
+        self.assertIn("cancela su cita", self.pulsar(pagina, "Empezar de nuevo"))
         self.revisar_vistas()
 
     def test_recorrido_de_resenas(self) -> None:
         inicio = self.pedir("/resenas")
         self.assertEqual(titular(inicio), "Pregunta a Alba C.")
-        pagina = self.pulsar(inicio, "Ya se lo he preguntado")
+        pagina = self.pulsar(inicio, "Anotar pregunta")
         self.assertEqual(self.direccion, f"/resenas?ver={ALBA}")
         self.assertEqual(titular(pagina), "Falta que responda Alba C.")
-        self.assertIn("Ese clic no cuenta", self.pulsar(inicio, "Ya se lo he preguntado"))
+        self.assertIn("Ese clic no cuenta", self.pulsar(inicio, "Anotar pregunta"))
         pagina = self.pulsar(pagina, "Mal")
         self.assertEqual(titular(pagina), "Invita a Alba C.")
-        self.assertIn("Quien lleva la clínica tiene que llamar hoy", pagina)
+        self.assertIn("El responsable debe llamar hoy", pagina)
         self.assertIn("Una persona espera tu llamada.", pagina)
-        pagina = self.pulsar(pagina, "Ya le he invitado")
+        pagina = self.pulsar(pagina, "Anotar invitación")
         self.assertEqual(titular(pagina), "Llama a Alba C.")
-        pagina = self.pulsar(pagina, "Ya he llamado")
+        pagina = self.pulsar(pagina, "Anotar llamada")
         self.assertEqual(titular(pagina), "Alba C., terminado")
         self.assertEqual(titular(self.pulsar(pagina, "Corregir el último paso")), "Llama a Alba C.")
         self.assertEqual(titular(self.pulsar(pagina, "Empezar de nuevo")), "Pregunta a Alba C.")

@@ -35,15 +35,15 @@ Tres pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No
 
 ## Huecos
 
-1. El tablero enseña las cabinas de los dos centros y la hora que ha quedado libre.
-2. Pulsa «Proponer» para ofrecerla a la primera persona con permiso a la que le sirven el centro y el horario.
+1. Abre «Huecos». Pulsa «Anotar cancelación» para liberar la cita de Lía en Norte.
+2. Pulsa «Proponer» para ofrecerla a quien tiene permiso y cumple los requisitos de tratamiento, centro y horario.
 3. Anota si acepta o no puede. Si no puede, la pantalla pasa a la siguiente.
 4. Si te has equivocado, pulsa «Corregir». Esa persona vuelve a estar por responder.
 5. Marca o desmarca el permiso de cada persona en la lista. Si la hora no le sirve, su hoja dice por qué.
 
 ## Reseñas
 
-1. La hoja grande enseña a quién preguntar cómo le fue la visita de los dos últimos días. El texto solo se lee.
+1. La hoja grande enseña a quién preguntar cómo le fue la visita de ayer y hoy. El texto solo se lee.
 2. Anota su respuesta: bien, regular o mal. Si no contesta, anótalo también.
 3. Invítala a dejar su opinión en Google. El texto y el momento son iguales para todo el mundo, haya ido como haya ido y aunque no conteste.
 4. Si no le fue bien, la pantalla pide además que quien lleva la clínica la llame hoy.
@@ -63,7 +63,7 @@ Tres pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No
 - «Otro día» acepta días laborables de los próximos seis meses.
 - Las fechas se calculan al arrancar y al pulsar «Empezar de nuevo». Si la dejas abierta varios días, púlsalo.
 - Los días laborables van de lunes a viernes, sin los festivos nacionales de España. No conoce los festivos autonómicos ni los locales, ni los que se trasladan a otro día.
-- No usa los módulos ni la base de datos de la aplicación principal. Tampoco usa JavaScript.
+- No usa los módulos ni la base de datos de la aplicación principal. Solo la vista HTTPS usa JavaScript. Cada pestaña conserva su visita aunque el proxy retire las cookies.
 
 ## Imágenes y letras
 
