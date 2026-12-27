@@ -26,6 +26,8 @@ HORAS = ("9:30", "10:30", "11:30", "12:30", "16:00", "17:00", "18:00")
 # Cada fila del tablero es una cabina de uno de los dos centros.
 CABINAS = (("Centro", 1), ("Centro", 2), ("Norte", 1))
 HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE = "11:30", "Norte", 1
+# Quien tiene esa hora al empezar y llama para cancelarla.
+QUIEN_CANCELA = "Lía B."
 # None identifica la cita que se puede cancelar.
 CITAS = (
     ("Nora C.", "Iván T.", "Lola G.", "Aina N.", "Saúl I.", "Gala L.", "Marc F."),
@@ -43,7 +45,7 @@ CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, importe INTEGER,
 CREATE TABLE llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, presupuesto INTEGER, fecha TEXT, resultado TEXT, proxima TEXT);
 CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT,
   tratamiento TEXT, centro TEXT, franja TEXT, visita INTEGER);
-CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, reservada TEXT DEFAULT 'Lía B.', tratamiento TEXT DEFAULT 'Primera visita', alterna INTEGER DEFAULT 0);
+CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, reservada TEXT, tratamiento TEXT DEFAULT 'Primera visita', alterna INTEGER DEFAULT 0);
 CREATE TABLE visitas (id INTEGER PRIMARY KEY, nombre TEXT, hora TEXT, fecha TEXT, tratamiento TEXT, permiso INTEGER, situacion TEXT,
   respuesta TEXT, llamada INTEGER DEFAULT 0, version TEXT);
 """
@@ -70,7 +72,7 @@ PERSONAS = (
 )
 
 # Las visitas terminadas: nombre, día, hora, tratamiento, permiso para escribirle, situación y respuesta.
-# La demostración muestra ayer y hoy, también en fin de semana.
+# El día 0 es hoy, o el último de trabajo si hoy no se trabaja. El -1 es el anterior.
 VISITAS = (
     ("Alba C.", -1, "9:30", "Limpieza facial", 1, "por preguntar", None),
     ("Luis T.", 0, "10:30", "Láser", 1, "por preguntar", None),
@@ -160,14 +162,14 @@ class Demo:
                     (nombre, fecha(apuntada), permiso, secrets.token_hex(4), tratamiento, centro, franja),
                 )
             self.conn.execute(
-                "INSERT INTO hueco (fecha, hora, centro, cabina, clinica) VALUES (?, ?, ?, ?, ?)",
-                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA),
+                "INSERT INTO hueco (fecha, hora, centro, cabina, clinica, reservada) VALUES (?, ?, ?, ?, ?, ?)",
+                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA, QUIEN_CANCELA),
             )
-
+            ultimo = 0 if es_laborable(hoy) else -1
             for nombre, dia, hora, tratamiento, permiso, situacion, respuesta in VISITAS:
                 self.conn.execute(
                     "INSERT INTO visitas (nombre, hora, fecha, tratamiento, permiso, situacion, respuesta, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (nombre, hora, (hoy + timedelta(days=dia)).isoformat(), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
+                    (nombre, hora, fecha(ultimo + dia), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
                 )
             # Lo que había antes de cada respuesta, para poder corregirla.
             self.antes_hueco: list[tuple[str, dict[int, str], int]] = []
@@ -301,7 +303,10 @@ class Demo:
         datos["siguiente"] = None if datos["reservada"] else next((p for p in personas if p["situacion"] == "espera" and p["permiso"] and not p["pega"]), None)
         datos["en_espera"] = any(p["situacion"] == "espera" and not p["pega"] for p in personas)
         datos["han_dicho_no"] = any(p["situacion"] == "no puede" for p in personas)
-        datos["corregible"] = self.antes_hueco[-1][0] if self.antes_hueco else ""
+        # Sin respuestas que deshacer, lo último que se puede corregir es la cancelación.
+        cancelada = not (datos["reservada"] or self.antes_hueco or datos["propuesta"] or datos["aceptada"])
+        datos["cancelada"] = QUIEN_CANCELA if cancelada else ""
+        datos["corregible"] = self.antes_hueco[-1][0] if self.antes_hueco else datos["cancelada"]
         return datos
 
     @staticmethod
@@ -325,8 +330,12 @@ class Demo:
             return True
 
     def corregir_respuesta(self) -> bool:
-        """Deshace la última respuesta del hueco: esa persona vuelve a estar por responder."""
+        """Deshace la última respuesta del hueco o, si no hay ninguna, la cancelación."""
         with self.cerrojo, self.conn:
+            if self.hueco()["cancelada"]:
+                self.conn.execute("UPDATE hueco SET reservada = ?", (QUIEN_CANCELA,))
+                self._cambiar_version()
+                return True
             if not self.antes_hueco:
                 return False
             _, situaciones, alterna = self.antes_hueco.pop()

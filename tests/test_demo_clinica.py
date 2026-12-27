@@ -467,9 +467,9 @@ class HuecoTests(unittest.TestCase):
 
     def test_corregir_una_respuesta(self) -> None:
         demo = nueva_demo()
+        demo.proponer()
         self.assertFalse(demo.pulsar("corregir", 0, demo.version))
         self.assertNotIn("Corregir", pantalla_hueco(demo))
-        demo.proponer()
         demo.responder(PABLO, acepta=False)
         demo.responder(INES, acepta=True)
         self.assertIn("Corregir lo de Inés&nbsp;M.", pantalla_hueco(demo))
@@ -741,6 +741,40 @@ class ResenasTests(unittest.TestCase):
         self.assertEqual(demo.hueco()["propuesta"]["id"], INES)
         self.assertTrue(demo.anotar_visita("corregir", VICTOR))
 
+    def test_la_cancelacion_se_corrige_si_nadie_tiene_la_hora(self) -> None:
+        demo = nueva_demo()
+        self.assertIn("Corregir lo de Lía&nbsp;B.", pantalla_hueco(demo))
+        demo.proponer()
+        self.assertFalse(demo.corregir_respuesta())
+        demo.responder(PABLO, acepta=True)
+        # Primero se deshace la respuesta. Con la hora propuesta, la cancelación no se toca.
+        self.assertTrue(demo.corregir_respuesta())
+        self.assertFalse(demo.corregir_respuesta())
+        self.assertIsNone(demo.hueco()["reservada"])
+        demo = nueva_demo()
+        self.assertTrue(demo.corregir_respuesta())
+        self.assertEqual(titular(pantalla_hueco(demo)), "Lía B. cancela su cita")
+        self.assertFalse(demo.corregir_respuesta())
+        self.assertFalse(demo.proponer())
+        self.assertTrue(demo.cancelar())
+
+    def test_la_hora_solo_se_ofrece_a_quien_espera_ese_tratamiento(self) -> None:
+        demo = nueva_demo()
+        demo.conn.execute("UPDATE personas SET permiso = 1")
+        while demo.hueco()["propuesta"] or demo.proponer():
+            elegida = demo.hueco()["propuesta"]
+            self.assertEqual(elegida["tratamiento"], demo.hueco()["tratamiento"])
+            demo.responder(elegida["id"], acepta=False)
+
+    def test_los_textos_de_huecos_no_nombran_a_quien_no_sale(self) -> None:
+        demo = Demo(hoy=lambda: HOY)
+        self.addCleanup(demo.cerrar)
+        pagina = pantalla_hueco(demo)
+        self.assertNotIn("Ana ", pagina)
+        self.assertIn("Víctor&nbsp;L. pidió cita en la web y no vino.", pagina)
+        demo.anotar_visita("avisar", VICTOR)
+        self.assertNotIn("no vino", pantalla_hueco(demo))
+
     def test_corregir_no_deja_la_hora_propuesta_a_dos_personas(self) -> None:
         demo = nueva_demo()
         demo.proponer()
@@ -759,8 +793,8 @@ class ResenasTests(unittest.TestCase):
         self.assertEqual({v["fecha"] for v in nueva_demo().visitas()}, {"2026-12-21", "2026-12-22"})
         self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(nueva_demo()))
         domingo = Demo(hoy=lambda: date(2026, 12, 27))
-        self.assertEqual({v["fecha"] for v in domingo.visitas()}, {"2026-12-26", "2026-12-27"})
-        self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(domingo))
+        self.assertEqual({v["fecha"] for v in domingo.visitas()}, {"2026-12-23", "2026-12-24"})
+        self.assertIn("Visitas del miércoles 23 y del jueves 24.", pantalla_resenas(domingo))
 
     def test_los_textos_no_dicen_el_tratamiento(self) -> None:
         for visita in nueva_demo().visitas():
@@ -809,15 +843,12 @@ class SitioTests(unittest.TestCase):
         self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=otra)[2]), "Lía B. cancela su cita")
         self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie="visita=inventada")[2]), "Lía B. cancela su cita")
 
-    def test_sin_cookie_el_proxy_conserva_solo_la_visita_de_la_pestana(self) -> None:
-        pagina = self.pedir("GET", "/hueco")[2]
-        clave = re.search(r'name="demo-visita" content="([^"]+)"', pagina)[1]
-        version = re.search(r'name="version" value="(\w+)"', pagina)[1]
-        cabeceras = {"X-Demo-Visita": clave, "Origin": f"https://{self.SITIO}"}
-        with mock.patch("demo_clinica.estado.SEGUNDOS_DOBLE_CLIC", 0):
-            self.pedir("POST", "/hueco", {"accion": "cancelar", "version": version}, **cabeceras)
-        self.assertIn("Proponer a Pablo", self.pedir("GET", "/hueco", **cabeceras)[2])
-        self.assertNotIn("Proponer a Pablo", self.pedir("GET", "/hueco")[2])
+    def test_la_clave_de_la_visita_solo_va_en_la_cookie(self) -> None:
+        _, cabeceras, pagina = self.pedir("GET", "/hueco")
+        clave = re.search(r"visita=([^;]+)", cabeceras["Set-Cookie"])[1]
+        self.assertNotIn(clave, pagina)
+        self.assertNotIn("<script", pagina)
+        self.assertIn("HttpOnly", cabeceras["Set-Cookie"])
 
     def test_solo_vale_ese_nombre_y_no_se_indexa(self) -> None:
         self.assertEqual(self.pedir("GET", "/hueco")[1]["X-Robots-Tag"], "noindex, nofollow")

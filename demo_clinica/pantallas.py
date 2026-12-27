@@ -500,16 +500,15 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
         return [f'<div class="bloque"><h2>{titulo}</h2>{seguir}{corregir}</div>', f'<div class="aviso nota"><p>{nota}</p></div>']
 
     clase, pestana, mano = "", f"{hueco['hora']}, hora libre", hueco["hora"]
-    falta = next((v for v in demo.visitas() if v["situacion"] in ("no vino", "avisada") and v["permiso"]), None)
-    enlace_falta = (f'<a class="enlace" href="/resenas?ver={falta["id"]}">Reserva web · {_junto(falta["nombre"])} no vino</a>'
-                    if falta else "")
+    falta = next((v for v in demo.visitas() if v["situacion"] == "no vino" and v["permiso"]), None)
     if hueco["reservada"]:
         estado, pestana = "reservada", f"{hora}, reservada"
         titulo = f"{_junto(hueco['reservada'])} cancela su cita"
         partes = [f"""<div class="bloque"><h2>{_esc(hueco["centro"])} · {hora} · {_esc(hueco["tratamiento"])}</h2>
-<p>La cita sigue en la agenda. Ana lleva la lista de los dos centros.</p>
-{formulario}<button class="boton" name="accion" value="cancelar">Anotar cancelación</button></form></div>""",
-                  f'<div class="aviso nota"><p>En Centro sigue la limpieza facial.</p>{enlace_falta}</div>']
+<p>Anota la cancelación y verás a quién de la lista de espera le sirve esa hora.</p>
+{formulario}<button class="boton" name="accion" value="cancelar">Anotar cancelación</button></form></div>"""]
+        if falta:
+            partes.append(f'<div class="aviso nota"><p>{_junto(falta["nombre"])} pidió cita en la web y no vino.</p><a class="enlace" href="/resenas?ver={falta["id"]}">Ofrecerle otra hora</a></div>')
     elif aceptada:
         estado, pestana = "cubierto", f"{hueco['hora']}, ocupada"
         titulo = f"{_junto(aceptada['nombre'])} viene {_esc(dia)} {a_la_hora}"
@@ -524,7 +523,7 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
     elif siguiente:
         estado, titulo, nombre = "libre", f"Queda libre la hora de&nbsp;las&nbsp;{hora}", _junto(siguiente["nombre"])
         partes = [f"""<div class="bloque"><h2>Le toca a {nombre}</h2><p>{_esc(hueco["tratamiento"])} en {_esc(hueco["centro"])}. Es la primera persona con permiso que puede venir a esa hora.</p>
-{formulario}<button class="boton" name="accion" value="proponer">Proponer a {nombre}</button></form></div>""", aviso]
+<div class="al-lado">{formulario}<button class="boton" name="accion" value="proponer">Proponer a {nombre}</button></form>{corregir if hueco["cancelada"] else ""}</div></div>""", aviso]
     elif not hueco["en_espera"]:
         estado, titulo = "nadie", f"Nadie puede venir {a_la_hora}"
         partes = con_nota("La hora sigue libre", "No queda nadie en la lista a quien le sirva esta hora.")
@@ -556,7 +555,7 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
 {_tablero(hueco, casilla)}
 </section>
 <aside class="espera" aria-label="Lista de espera">
-<h2>Lista de Ana · Por orden de llegada</h2>
+<h2>Lista de espera, por orden de llegada</h2>
 <ol>
 {lista}</ol>
 </aside>"""

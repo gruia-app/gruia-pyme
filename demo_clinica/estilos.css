@@ -1057,6 +1057,13 @@ picture.fondo img {
   letter-spacing: -0.02em;
 }
 
+/* Mientras no se anota la cancelación, es una cita más: sin luz */
+.reservada .agujero {
+  background: url("img/grano.webp") 0 0 / 300px, #c5adf2;
+  background-blend-mode: multiply;
+  box-shadow: inset 0 calc(var(--u) * 5) calc(var(--u) * 5) #3a180480;
+}
+
 .libre .agujero {
   animation: luz 1.2s 0.6s ease-in-out 2;
 }
@@ -1556,6 +1563,29 @@ picture.fondo img {
 .bloque form + form,
 .bloque .boton + form {
   margin-top: 2px;
+}
+
+/* En ordenador no cabe otra línea: la hoja taparía el pie */
+@media (min-width: 1200px) {
+  .al-lado {
+    display: flex;
+    align-items: end;
+    gap: calc(var(--u) * 22);
+  }
+
+  .al-lado form:first-child {
+    flex: 1;
+  }
+
+  .al-lado .boton + form,
+  .al-lado form + form {
+    margin: 0;
+  }
+
+  .al-lado .enlace {
+    min-height: calc(var(--u) * 52);
+    white-space: nowrap;
+  }
 }
 
 /* ---------- Sin las imágenes de los personajes: objetos de papel ---------- */

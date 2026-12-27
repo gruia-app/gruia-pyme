@@ -79,9 +79,6 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
     comun, visitantes = demo, Visitantes()
     estaticos = rutas_estaticas(personajes)
 
-    if sitio:
-        estaticos["/visita.js"] = (CARPETA / "visita.js", "text/javascript; charset=utf-8")
-
     def hay_personajes() -> bool:
         """O están las cuatro imágenes o se dibujan los objetos genéricos."""
         return all((personajes / f"{n}.webp").is_file() for n in IMAGENES_PERSONAJES)
@@ -95,7 +92,6 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
                 return comun
             trozos = (t.strip().partition("=") for t in self.headers.get("Cookie", "").split(";"))
             clave = next((valor for nombre, _, valor in trozos if nombre == "visita"), "")
-            clave = self.headers.get("X-Demo-Visita", clave)
             # Se manda siempre: así caduca a las dos horas de la última visita, igual que los datos.
             self.galleta, suya = visitantes.buscar(clave)
             return suya
@@ -106,15 +102,12 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
         def _responder(
             self, codigo: int, cuerpo: str | bytes = b"", tipo: str = "text/html; charset=utf-8", destino: str = "", cache: str = "no-store"
         ) -> None:
-            if sitio and self.galleta and codigo == 200 and isinstance(cuerpo, str):
-                marca = f'<meta name="demo-visita" content="{self.galleta}">'
-                cuerpo = cuerpo.replace("</head>", marca + '<script src="/visita.js" defer></script></head>')
             datos = cuerpo.encode("utf-8") if isinstance(cuerpo, str) else cuerpo
             self.send_response(codigo)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", cache)
-            self.send_header("Content-Security-Policy", CSP + ("; script-src 'self'; connect-src 'self'" if sitio else ""))
+            self.send_header("Content-Security-Policy", CSP)
             if sitio:
                 self.send_header("X-Robots-Tag", "noindex, nofollow")
             if self.galleta:
