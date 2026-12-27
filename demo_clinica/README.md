@@ -1,6 +1,6 @@
 # Demostración para clínicas
 
-Dos pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No necesitas saber programar.
+Tres pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No necesitas saber programar.
 
 ## Cómo abrirla
 
@@ -33,17 +33,29 @@ Dos pantallas con datos inventados. Solo hace falta Python 3.10 o posterior. No 
 4. Pulsa «Corregir» si te has equivocado. Cambia la última respuesta y conserva su fecha, sea de hoy o de otro día.
 5. Cuando lo que queda toca otro día, la pantalla dice que por hoy has terminado. Puedes adelantar una llamada desde la lista.
 
-## Hueco y espera
+## Huecos
 
-1. Pulsa «Proponer» para ofrecer la hora libre a la primera persona con permiso.
-2. Anota si acepta o no puede. Si no puede, la pantalla pasa a la siguiente persona con permiso.
-3. Marca o desmarca el permiso de cada persona en la lista de espera.
-4. «Acepta» y «No puede» no se corrigen. Para repetirlo, pulsa «Empezar de nuevo», que borra también las llamadas anotadas.
+1. El tablero enseña las cabinas de los dos centros y la hora que ha quedado libre.
+2. Pulsa «Proponer» para ofrecerla a la primera persona con permiso a la que le sirven el centro y el horario.
+3. Anota si acepta o no puede. Si no puede, la pantalla pasa a la siguiente.
+4. Si te has equivocado, pulsa «Corregir». Esa persona vuelve a estar por responder.
+5. Marca o desmarca el permiso de cada persona en la lista. Si la hora no le sirve, su hoja dice por qué.
+
+## Reseñas
+
+1. La hoja grande enseña a quién preguntar cómo le fue la última visita. El texto solo se lee.
+2. Anota su respuesta: bien, regular o mal.
+3. Invítala a dejar su opinión en Google. El texto y el momento son iguales para todo el mundo, haya ido como haya ido.
+4. Si no le fue bien, la pantalla pide además que quien lleva la clínica la llame hoy.
+5. Si alguien pidió la primera visita en la web y no vino, la pantalla propone escribirle para ofrecerle otra hora. A esa persona no se le pide reseña.
+6. Sin permiso no se escribe a nadie.
+7. «Corregir el último paso» vuelve atrás de uno en uno.
 
 ## Qué debes saber
 
 - No envía mensajes. El texto del aviso solo se lee en pantalla.
 - No guarda nada en el disco. Al cerrarla, los cambios se pierden.
+- Solo se abre desde este ordenador. Con `--sitio NOMBRE` la enseña un servidor web HTTPS de este mismo ordenador. Cada visitante ve sus propios datos inventados, con una cookie al azar que caduca a las dos horas. Los buscadores no la guardan.
 - Usa una cookie sin datos. Con ella, el botón «Atrás» no enseña una pantalla antigua.
 - No uses datos de pacientes reales.
 - Un doble clic cuenta como uno. Si esa persona ya ha cambiado en otra página, el clic no guarda nada y la pantalla lo dice.

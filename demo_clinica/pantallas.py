@@ -1,17 +1,20 @@
-"""HTML de las dos pantallas. Todo texto variable pasa por _esc."""
+"""HTML de las tres pantallas. Todo texto variable pasa por _esc."""
 
 from __future__ import annotations
 
 from datetime import date
 import html
 
-from demo_clinica.estado import CITAS, CLINICA, DIAS_MAXIMOS, GRUPOS, HORAS, RESULTADOS, TEXTO_AVISO, Demo, siguiente_laborable
+from demo_clinica.estado import (
+    CABINAS, CITAS, CLINICA, DIAS_MAXIMOS, GRUPOS, GRUPOS_VISITAS, HORAS, RESULTADOS, TEXTO_AVISO, TEXTO_FALTA, TEXTO_INVITACION, TEXTO_PREGUNTA,
+    Demo, siguiente_laborable,
+)
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
 # Hasta aquí, «el lunes 28» solo puede ser un día. Más lejos hace falta decir el mes.
 DIAS_SIN_MES = 27
-MENU = (("/presupuestos", "Presupuestos"), ("/hueco", "Hueco y espera"))
+MENU = (("/presupuestos", "Presupuestos"), ("/hueco", "Huecos"), ("/resenas", "Reseñas"))
 # La dirección solo lleva la clave: nadie puede colar un texto propio en la pantalla.
 MENSAJES = {
     "resultado": ("No se ha guardado.", "Elige un resultado."),
@@ -77,7 +80,7 @@ def euros(importe: int) -> str:
 
 def texto_aviso(hueco: dict) -> str:
     """Texto único del aviso: solo lleva fecha, hora y clínica."""
-    return TEXTO_AVISO.format(**{"fecha": fecha_larga(hueco["fecha"]), "hora": hueco["hora"], "clínica": hueco["clinica"]})
+    return TEXTO_AVISO.format(**{"fecha": fecha_larga(hueco["fecha"]), "hora": hueco["hora"], "clínica": f"{hueco['clinica']}, centro {hueco['centro']}"})
 
 
 def _imagen(ruta: str, ancho: int, alto: int, clase: str = "") -> str:
@@ -93,7 +96,7 @@ CAMPANILLA = _imagen("/img/objeto-campanilla.webp", 363, 346, "campanilla")
 def _pagina(ruta: str, clase: str, titulo: str, cuerpo: str, pie: str = "") -> str:
     actual = ' aria-current="page"'
     menu = "".join(f'<a href="{href}"{actual if href == ruta else ""}>{texto}</a>' for href, texto in MENU)
-    fondos = () if ruta == "/presupuestos" else ("marco", "luz", "pared-cami", "grano")
+    fondos = () if ruta != "/hueco" else ("marco", "luz", "pared-cami", "grano")
     previas = "".join(f'<link rel="preload" as="image" href="/img/{n}.webp">\n' for n in fondos)
     return f"""<!DOCTYPE html>
 <html lang="es">
@@ -306,7 +309,7 @@ def _hechos(cerrados: list[dict]) -> str:
 
 AL_HUECO = """<div class="llamada">
 <h2>Ahora, mira si hay una hora libre</h2>
-<a class="boton" href="/hueco">Ir al hueco y la espera</a>
+<a class="boton" href="/hueco">Ir a los huecos</a>
 </div>"""
 
 
@@ -436,8 +439,8 @@ def _tablero(hueco: dict, casilla: str) -> str:
         f'<span class="hora h-{n}{" la-hora" if h == hueco["hora"] else ""}" role="columnheader">{h}</span> ' for n, h in enumerate(HORAS, 1)
     )
     filas = ""
-    for g, citas in enumerate(CITAS, 1):
-        filas += f'<div class="g-{g}" role="row"><span class="gabinete" role="rowheader">Gabinete {g}</span> '
+    for g, ((centro, cabina), citas) in enumerate(zip(CABINAS, CITAS), 1):
+        filas += f'<div class="g-{g}" role="row"><span class="gabinete" role="rowheader">{_esc(centro)}, {cabina}</span> '
         for n, nombre in enumerate(citas, 1):
             if nombre:
                 filas += f'<span class="cita h-{n}{" tarde" if n > 4 else ""}" role="cell">{_esc(nombre)}</span> '
@@ -445,7 +448,7 @@ def _tablero(hueco: dict, casilla: str) -> str:
                 filas += f'<span class="agujero h-{n}" role="cell">{casilla}</span> '
         filas += "</div>\n"
     return f"""<div class="tablero" role="table" aria-label="Citas del {_esc(fecha_larga(hueco["fecha"]))}">
-<div role="row"><span class="oculto" role="columnheader">Gabinete</span> {horas}</div>
+<div role="row"><span class="oculto" role="columnheader">Centro y cabina</span> {horas}</div>
 {filas}</div>"""
 
 
@@ -455,15 +458,15 @@ def _persona(n: int, persona: dict, hueco: dict) -> str:
     turno = situacion in ("propuesta", "acepta") or (persona is hueco["siguiente"] and not hueco["propuesta"] and not hueco["aceptada"])
     texto = {"propuesta": "Por responder", "acepta": "Viene", "no puede": "No puede"}.get(situacion)
     if not texto:
-        texto = "Le toca" if turno else "Con permiso" if permiso else "Sin permiso"
-    clase = ' class="turno"' if turno else "" if permiso and situacion != "no puede" else ' class="sin"'
-    if situacion != "espera" or hueco["aceptada"]:
+        texto = persona["pega"] or "Le toca" if persona["pega"] or turno else "Con permiso" if permiso else "Sin permiso"
+    clase = ' class="turno"' if turno else "" if permiso and situacion != "no puede" and not persona["pega"] else ' class="sin"'
+    if situacion != "espera" or hueco["aceptada"] or persona["pega"]:
         pie = f"<span>{texto}</span>"
     else:
         marca, accion = ("true", "quitar-permiso") if permiso else ("false", "dar-permiso")
         pie = f"""<form method="post" action="/hueco"><input type="hidden" name="persona" value="{_esc(persona["id"])}"><input type="hidden" name="version" value="{_esc(persona["version"])}">
 <button class="permiso" id="permiso-{_esc(persona["id"])}" role="checkbox" aria-checked="{marca}" aria-label="Permiso de {_esc(persona["nombre"])}, {texto.lower()}" name="accion" value="{accion}"><em>{texto}</em></button></form>"""
-    return f"""<li{clase}><i>{n}</i> <b>{_esc(persona["nombre"])}</b> <small>Desde el {_esc(fecha_corta(persona["apuntada"]))}</small> {pie}</li>
+    return f"""<li{clase}><i>{n}</i> <b>{_esc(persona["nombre"])}</b> <small>{_esc(persona["tratamiento"])}</small> {pie}</li>
 """
 
 
@@ -486,30 +489,33 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
     a_la_hora = f"a&nbsp;las&nbsp;{hora}"
     aviso = f'<div class="aviso"><p>Texto del aviso, solo para leer</p><blockquote>«{_esc(texto_aviso(hueco))}»</blockquote></div>'
     formulario = f'<form method="post" action="/hueco"><input type="hidden" name="version" value="{_esc(hueco["version"])}">'
-    seguir = '<a class="boton" href="/presupuestos">Seguir con los presupuestos</a>'
+    seguir = '<a class="boton" href="/resenas">Ver cómo fueron las visitas</a>'
+    corregir = ""
+    if hueco["corregible"]:
+        corregir = f'{formulario}<button class="enlace" name="accion" value="corregir">Corregir lo de {_junto(hueco["corregible"])}</button></form>'
 
     def con_nota(titulo: str, nota: str) -> list[str]:
-        return [f'<div class="bloque"><h2>{titulo}</h2>{seguir}</div>', f'<div class="aviso nota"><p>{nota}</p></div>']
+        return [f'<div class="bloque"><h2>{titulo}</h2>{seguir}{corregir}</div>', f'<div class="aviso nota"><p>{nota}</p></div>']
 
     clase, pestana, mano = "", f"{hueco['hora']}, hora libre", hueco["hora"]
     if aceptada:
         estado, pestana = "cubierto", f"{hueco['hora']}, ocupada"
         titulo = f"{_junto(aceptada['nombre'])} viene {_esc(dia)} {a_la_hora}"
         clase = " largo" if dia not in ("hoy", "mañana") else ""
-        partes = con_nota(f"Apuntado en el gabinete {_esc(hueco['gabinete'])}", "No se propone a nadie más. Los demás siguen en la lista, por orden de llegada.")
+        partes = con_nota(f"Es en {_esc(hueco['centro'])}, cabina&nbsp;{_esc(hueco['cabina'])}", "No se propone a nadie más. Los demás siguen en la lista, por orden de llegada.")
     elif propuesta:
         estado, pestana, mano = "propuesto", f"{hueco['hora']}, sin confirmar", propuesta["nombre"]
         nombre = _junto(propuesta["nombre"])
         titulo = f"Falta que responda {nombre}"
         partes = [aviso, f"""<div class="bloque"><h2>¿Qué ha dicho {nombre}?</h2>
-{formulario}<input type="hidden" name="persona" value="{_esc(propuesta["id"])}"><div class="dos"><button class="boton" name="accion" value="acepta">Acepta</button><button class="boton claro" name="accion" value="no-puede">No puede</button></div></form></div>"""]
+{formulario}<input type="hidden" name="persona" value="{_esc(propuesta["id"])}"><div class="dos"><button class="boton" name="accion" value="acepta">Acepta</button><button class="boton claro" name="accion" value="no-puede">No puede</button></div></form>{corregir}</div>"""]
     elif siguiente:
         estado, titulo, nombre = "libre", f"Queda libre la hora de&nbsp;las&nbsp;{hora}", _junto(siguiente["nombre"])
-        partes = [f"""<div class="bloque"><h2>Le toca a {nombre}</h2><p>Es la primera persona de la lista con permiso.</p>
+        partes = [f"""<div class="bloque"><h2>Le toca a {nombre}</h2><p>Han cancelado en el centro {_esc(hueco["centro"])}. Es la primera persona con permiso a la que le sirve esa hora.</p>
 {formulario}<button class="boton" name="accion" value="proponer">Proponer a {nombre}</button></form></div>""", aviso]
     elif not hueco["en_espera"]:
         estado, titulo = "nadie", f"Nadie puede venir {a_la_hora}"
-        partes = con_nota("La hora sigue libre", "Todas las personas de la lista han dicho que no.")
+        partes = con_nota("La hora sigue libre", "No queda nadie en la lista a quien le sirva esta hora.")
     elif hueco["han_dicho_no"]:
         estado, titulo = "nadie", f"Nadie puede venir {a_la_hora}"
         partes = con_nota("La hora sigue libre", "No queda nadie con permiso en la lista de espera. Si alguien te lo da, marca su casilla.")
@@ -546,3 +552,171 @@ def pantalla_hueco(demo: Demo, mensaje: str = "", personajes: bool = False) -> s
     # El título dice en qué ha quedado la hora: así se nota el cambio sin ver la pantalla.
     en_que_queda = html.unescape(titulo).replace("\u00a0", " ")
     return _pagina("/hueco", clase, _con_mensaje(en_que_queda, mensaje, tira), cuerpo)
+
+
+# ---------- Reseñas ----------
+
+RESPUESTAS_VISTA = (("bien", "Bien", "verde"), ("regular", "Regular", "amarillo"), ("mal", "Mal", "rosa"))
+COMO_FUE = {
+    "bien": "Dijo que le fue bien",
+    "regular": "Dijo que le fue regular",
+    "mal": "Dijo que le fue mal",
+    "otra cita": "Quiere otra cita",
+    "no quiere": "Ya no le interesa",
+}
+FALTAS = ("no vino", "avisada", "cerrada")
+
+
+def _de_pila(nombre: str) -> str:
+    return nombre.split()[0]
+
+
+def texto_pregunta(visita: dict, hoy: date) -> str:
+    dia = cuando(visita["fecha"], hoy)
+    return TEXTO_PREGUNTA.format(**{"nombre": _de_pila(visita["nombre"]), "clínica": CLINICA, "día": dia})
+
+
+def texto_falta(visita: dict, hoy: date) -> str:
+    return TEXTO_FALTA.format(**{"nombre": _de_pila(visita["nombre"]), "clínica": CLINICA, "día": cuando(visita["fecha"], hoy)})
+
+
+def texto_invitacion(visita: dict) -> str:
+    """El mismo texto para todas las personas: solo cambia el nombre."""
+    return TEXTO_INVITACION.format(nombre=_de_pila(visita["nombre"]))
+
+
+def _cola_visita(visita: dict) -> str:
+    """Una línea de la lista: en qué ha quedado."""
+    if visita["grupo"] in ("Llamar hoy", "Falta la invitación"):
+        return COMO_FUE[visita["respuesta"]]
+    return visita["tratamiento"]
+
+
+def _pasos_visita(visita: dict) -> str:
+    pasos = [("Visita", f"{visita['tratamiento']}, a las {visita['hora']}")]
+    if visita["situacion"] in FALTAS:
+        pasos.append(("Falta", "Pidió la cita en la web y no vino"))
+        if visita["situacion"] == "no vino":
+            pasos.append(("Ahora", "Toca ofrecerle otra hora"))
+        else:
+            pasos.append(("Mensaje", "Ya se le ha ofrecido otra hora"))
+            pasos.append(("Respuesta", COMO_FUE[visita["respuesta"]]) if visita["respuesta"] else ("Ahora", "Falta que responda"))
+    elif not visita["permiso"]:
+        pasos.append(("Permiso", "No ha dado permiso para escribirle"))
+    elif visita["situacion"] == "por preguntar":
+        pasos.append(("Ahora", "Toca preguntarle qué tal"))
+    else:
+        pasos.append(("Pregunta", "Ya se le ha preguntado"))
+        pasos.append(("Respuesta", COMO_FUE[visita["respuesta"]]) if visita["respuesta"] else ("Ahora", "Falta que responda"))
+    if visita["situacion"] == "invitada":
+        pasos.append(("Reseña", "Invitación preparada, como a todo el mundo"))
+    if visita["llamada"]:
+        pasos.append(("Llamada", "Ya se ha hablado con esta persona"))
+    elif visita["por_llamar"]:
+        pasos.append(("Aviso", "Quien lleva la clínica tiene que llamar hoy"))
+    return "\n".join(f"<li><b>{_esc(f)}</b> {_esc(t)}</li>" for f, t in pasos)
+
+
+def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
+    """Lo que toca hacer con esa persona: un texto para leer y un botón, o las tres respuestas."""
+    ocultos = "".join(f'<input type="hidden" name="{n}" value="{_esc(visita[c])}">' for n, c in (("persona", "id"), ("version", "version")))
+    formulario = f'<form method="post" action="/resenas">{ocultos}'
+    corregir = f'{formulario}<button class="enlace" name="accion" value="corregir">Corregir el último paso</button></form>' if visita["corregible"] else ""
+    seguir = f'<a class="enlace" href="/resenas?ver={_esc(siguiente["id"])}">Seguir con {_junto(siguiente["nombre"])}</a>' if siguiente else ""
+    enlaces = f'<div class="enlaces">{corregir}{seguir}</div>' if corregir or seguir else ""
+
+    def con_texto(rotulo: str, texto: str, accion: str, boton: str) -> str:
+        return f"""<div class="aviso"><p>{rotulo}</p><blockquote>«{_esc(texto)}»</blockquote></div>
+<div class="llamada">{formulario}<button class="boton" name="accion" value="{accion}">{boton}</button></form>{enlaces}</div>"""
+
+    if not visita["permiso"]:
+        return f"""<div class="aviso"><p>Sin permiso no se le escribe. Puedes preguntarle en persona la próxima vez que venga.</p></div>
+<div class="llamada">{enlaces}</div>"""
+    if visita["situacion"] == "no vino":
+        return con_texto("Texto para ofrecerle otra hora, solo para leer", texto_falta(visita, hoy), "avisar", "Ya le he escrito")
+    if visita["situacion"] == "avisada":
+        return f"""<div class="llamada">
+<h2>¿Qué ha respondido {_junto(_de_pila(visita["nombre"]))}?</h2>
+{formulario}<div class="resultados tres">
+<button class="papel verde" name="accion" value="otra cita">Quiere otra cita</button>
+<button class="papel arena" name="accion" value="no quiere">Ya no le interesa</button>
+</div></form>{enlaces}</div>"""
+    if visita["situacion"] == "por preguntar":
+        return con_texto("Texto de la pregunta, solo para leer", texto_pregunta(visita, hoy), "preguntar", "Ya se lo he preguntado")
+    if visita["situacion"] == "preguntada":
+        papeles = "".join(
+            f'<button class="papel {color}" name="accion" value="{valor}">{texto} <small>{"Avisa para llamar hoy" if valor != "bien" else "Sin aviso"}</small></button>\n'
+            for valor, texto, color in RESPUESTAS_VISTA
+        )
+        return f"""<div class="llamada">
+<h2>¿Qué ha respondido {_junto(_de_pila(visita["nombre"]))}?</h2>
+{formulario}<div class="resultados tres">
+{papeles}</div></form>{enlaces}</div>"""
+    if visita["situacion"] == "respondida":
+        return con_texto("Invitación para Google, el mismo texto para todo el mundo", texto_invitacion(visita), "invitar", "Ya le he invitado")
+    if visita["por_llamar"]:
+        return f"""<div class="aviso"><p>Llama hoy y escucha. La reseña es suya: no le pidas que la cambie ni que la quite.</p></div>
+<div class="llamada">{formulario}<button class="boton" name="accion" value="llamada">Ya he llamado</button></form>{enlaces}</div>"""
+    cierre = "Busca una hora libre en la agenda y apúntala." if visita["respuesta"] == "otra cita" else "Con esta persona ya está todo hecho."
+    return f"""<div class="aviso"><p>{cierre}</p></div>
+<div class="llamada">{enlaces}</div>"""
+
+
+def pantalla_resenas(demo: Demo, ver: int = 0, mensaje: str = "", personajes: bool = False) -> str:
+    """Cómo fueron las visitas del último día y a quién toca escribir o llamar. No envía nada."""
+    filas, hoy = demo.visitas(), demo.hoy()
+    abiertas = [f for f in filas if f["grupo"] in GRUPOS_VISITAS[:-1]]
+    hechas = [f for f in filas if not f["grupo"]]
+    primera = next((f for f in abiertas if f["grupo"] != "Esperan respuesta"), abiertas[0] if abiertas else None)
+    fila = next((f for f in filas if f["id"] == ver), None) or primera
+    siguiente = next((f for f in abiertas if f is not fila and f["grupo"] != "Esperan respuesta"), None)
+    siguiente = siguiente or next((f for f in abiertas if f is not fila), None)
+    tira = _tira(mensaje, demo)
+    clase = "tiro resenas" + ("" if personajes else " sin-personajes")
+    llamadas = sum(f["por_llamar"] for f in filas)
+    dia = cuando(filas[0]["fecha"], hoy)
+    resumen = f"<p>Visitas de {_esc(dia.removeprefix('el '))}. {'Nadie espera una llamada.' if not llamadas else 'Una persona espera tu llamada.' if llamadas == 1 else f'{llamadas} personas esperan tu llamada.'}</p>\n"
+    if dia.startswith("el "):
+        resumen = resumen.replace("Visitas de ", "Visitas del ", 1)
+    if fila:
+        nombre = _junto(fila["nombre"])
+        titulo = {
+            "Llamar hoy": f"Llama a {nombre}",
+            "Falta la invitación": f"Invita a {nombre}",
+            "Por preguntar": f"Pregunta a {nombre}",
+            "No vino": f"Escribe a {nombre}",
+            "Esperan respuesta": f"Falta que responda {nombre}",
+            "Sin permiso": f"No escribas a {nombre}",
+        }.get(fila["grupo"], f"{nombre}, terminado")
+        dentro = f"""<div class="importe"><p class="cifra">{_esc(fila["hora"])}</p><p class="dias"><strong>{_esc(cuando(fila["fecha"], hoy).capitalize())}</strong><br>{_esc(fila["tratamiento"])}</p></div>
+<ol class="pasos">
+{_pasos_visita(fila)}
+</ol>
+{_accion_visita(fila, hoy, siguiente)}"""
+        hoja = _hoja(fila["grupo"] or "Terminada", dentro, tira)
+    else:
+        titulo = "Has terminado con las&nbsp;visitas"
+        dentro = f"""<div class="importe"><p class="cifra">{len(hechas)}</p><p class="dias"><strong>Visitas revisadas</strong><br>La misma invitación para quien vino</p></div>
+<div class="llamada"><h2>Ahora, mira si hay una hora libre</h2>
+<a class="boton" href="/hueco">Ir a los huecos</a></div>"""
+        hoja = _hoja("Al día", dentro, tira)
+    grupos = ""
+    for n, grupo in enumerate(GRUPOS_VISITAS, 1):
+        suyas = "".join(
+            f'<li><a href="/resenas?ver={_esc(f["id"])}"><b>{_esc(f["nombre"])}</b> <span>{_esc(_cola_visita(f))}</span> <strong>{_esc(f["hora"])}</strong></a></li>\n'
+            for f in filas
+            if f["grupo"] == grupo and f is not fila
+        )
+        if suyas:
+            grupos += f'<section class="grupo tono-{min(n, 4)}"><h3>{grupo}</h3><ul>\n{suyas}</ul></section>\n'
+    lado = f'<aside class="lado" aria-label="Las demás visitas">\n<h2>{"Las demás visitas" if grupos else "No queda nadie más"}</h2>\n{grupos}</aside>'
+    lineas = "".join(
+        f'<li><b>{_esc(f["nombre"])}</b> <span>{_esc(COMO_FUE[f["respuesta"]])}</span> <strong>{_esc(f["hora"])}</strong> '
+        f'<a class="enlace" href="/resenas?ver={_esc(f["id"])}">Ver<span class="oculto"> lo de {_esc(f["nombre"])}</span></a></li>\n'
+        for f in hechas
+        if f is not fila
+    )
+    pie = f'<section class="hechos" aria-label="Terminadas"><ul>\n{lineas}</ul></section>\n' if lineas else ""
+    escena = _escena(titulo, resumen, "", personajes)
+    en_que_queda = html.unescape(titulo).replace("\u00a0", " ")
+    return _pagina("/resenas", clase, _con_mensaje(en_que_queda, mensaje, tira), f"{escena}\n<div class=\"mesa\">\n{hoja}\n{lado}\n</div>", pie)

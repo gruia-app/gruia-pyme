@@ -12,9 +12,11 @@ from demo_clinica.servidor import DIRECCION, crear_servidor
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="demo_clinica", description="Demostración para clínicas con datos inventados")
     parser.add_argument("--puerto", type=int, default=8791, help="puerto local (8791 si no dices otro)")
-    puerto = parser.parse_args(argv).puerto
+    parser.add_argument("--sitio", default="", help="nombre del sitio HTTPS que la enseña desde este mismo ordenador; cada visitante ve sus datos")
+    opciones = parser.parse_args(argv)
+    puerto = opciones.puerto
     try:
-        servidor = crear_servidor(puerto)
+        servidor = crear_servidor(puerto, sitio=opciones.sitio)
     except (OSError, OverflowError):
         orden, otro = "python" if os.name == "nt" else "python3", 8793 if puerto == 8792 else 8792
         print(f"No se puede usar el puerto {puerto}. Prueba con otro: {orden} -m demo_clinica --puerto {otro}", file=sys.stderr)

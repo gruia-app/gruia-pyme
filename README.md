@@ -27,7 +27,7 @@ En Windows PowerShell también puedes ejecutar: `./scripts/install.ps1` y luego 
 
 Abre en tu navegador: `http://127.0.0.1:8787/`
 
-**Demostración para clínicas**: dos pantallas con datos inventados. Solo hace falta Python. Lee [cómo abrirla](demo_clinica/README.md).
+**Demostración para clínicas**: tres pantallas con datos inventados. Solo hace falta Python. Lee [cómo abrirla](demo_clinica/README.md).
 
 ## Módulos incluidos por sector
 
