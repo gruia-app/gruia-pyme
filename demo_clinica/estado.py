@@ -1,4 +1,4 @@
-"""Datos inventados y reglas de las dos pantallas. Todo vive en memoria y se pierde al cerrar."""
+"""Datos inventados y reglas de las tres pantallas. Todo vive en memoria y se pierde al cerrar."""
 
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ HORAS = ("9:30", "10:30", "11:30", "12:30", "16:00", "17:00", "18:00")
 # Cada fila del tablero es una cabina de uno de los dos centros.
 CABINAS = (("Centro", 1), ("Centro", 2), ("Norte", 1))
 HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE = "11:30", "Norte", 1
+# Quien tiene esa hora al empezar y llama para cancelarla.
+QUIEN_CANCELA = "Lía B."
 # None identifica la cita que se puede cancelar.
 CITAS = (
     ("Nora C.", "Iván T.", "Lola G.", "Aina N.", "Saúl I.", "Gala L.", "Marc F."),
@@ -38,11 +40,14 @@ DROP TABLE IF EXISTS llamadas;
 DROP TABLE IF EXISTS presupuestos;
 DROP TABLE IF EXISTS personas;
 DROP TABLE IF EXISTS hueco;
+DROP TABLE IF EXISTS visitas;
 CREATE TABLE presupuestos (id INTEGER PRIMARY KEY, nombre TEXT, importe INTEGER, entregado TEXT, version TEXT, anotado TEXT);
 CREATE TABLE llamadas (id INTEGER PRIMARY KEY AUTOINCREMENT, presupuesto INTEGER, fecha TEXT, resultado TEXT, proxima TEXT);
 CREATE TABLE personas (id INTEGER PRIMARY KEY, nombre TEXT, apuntada TEXT, permiso INTEGER, situacion TEXT DEFAULT 'espera', version TEXT,
-  tratamiento TEXT, centro TEXT, franja TEXT);
-CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, reservada TEXT DEFAULT 'Lía B.', tratamiento TEXT DEFAULT 'Primera visita', alterna INTEGER DEFAULT 0);
+  tratamiento TEXT, centro TEXT, franja TEXT, visita INTEGER);
+CREATE TABLE hueco (fecha TEXT, hora TEXT, centro TEXT, cabina INTEGER, clinica TEXT, reservada TEXT, tratamiento TEXT DEFAULT 'Primera visita', alterna INTEGER DEFAULT 0);
+CREATE TABLE visitas (id INTEGER PRIMARY KEY, nombre TEXT, hora TEXT, fecha TEXT, tratamiento TEXT, permiso INTEGER, situacion TEXT,
+  respuesta TEXT, llamada INTEGER DEFAULT 0, version TEXT);
 """
 
 # Las fechas son días laborables respecto a hoy: -1 es el anterior y 1 es el siguiente.
@@ -65,6 +70,26 @@ PERSONAS = (
     ("Tomás H.", -7, 1, "Láser", "Centro", ""),
     ("Clara V.", -5, 1, "Revisión", "", ""),
 )
+
+# Las visitas terminadas: nombre, día, hora, tratamiento, permiso para escribirle, situación y respuesta.
+# El día 0 es hoy, o el último de trabajo si hoy no se trabaja. El -1 es el anterior.
+VISITAS = (
+    ("Alba C.", -1, "9:30", "Limpieza facial", 1, "por preguntar", None),
+    ("Luis T.", 0, "10:30", "Láser", 1, "por preguntar", None),
+    ("Eva G.", -1, "11:30", "Primera visita", 1, "preguntada", None),
+    ("Julia N.", -1, "12:30", "Revisión", 0, "por preguntar", None),
+    ("Paula I.", 0, "9:30", "Láser", 1, "por preguntar", None),
+    ("Noa F.", -1, "18:00", "Limpieza facial", 1, "invitada", "bien"),
+    ("Víctor L.", -1, "17:00", "Primera visita", 1, "no vino", None),
+)
+RESPUESTAS = ("bien", "regular", "mal", "sin respuesta")
+GRUPOS_VISITAS = ("Llamar hoy", "Falta la invitación", "Por preguntar", "No vino", "Esperan respuesta", "Sin permiso")
+TEXTO_PREGUNTA = "Hola, {nombre}. Te escribimos de {clínica}. ¿Qué tal te fue {día}? Si algo no te encajó, dínoslo y te llamamos."
+# Para quien pidió la primera visita en la web y no apareció.
+RESPUESTAS_FALTA = ("otra cita", "no quiere", "sin respuesta")
+TEXTO_FALTA = "Hola, {nombre}. Te esperábamos {día} en {clínica}. Si te sigue interesando, te buscamos otra hora. ¿Qué día te viene bien?"
+# Un solo texto para todo el mundo: no depende de lo que haya respondido ni de si ha respondido.
+TEXTO_INVITACION = "Gracias por venir, {nombre}. Si te apetece, deja tu opinión en Google, sea la que sea. [Enlace de ejemplo]"
 
 FESTIVOS_FIJOS = {(1, 1), (1, 6), (5, 1), (8, 15), (10, 12), (11, 1), (12, 6), (12, 8), (12, 25)}
 
@@ -137,11 +162,20 @@ class Demo:
                     (nombre, fecha(apuntada), permiso, secrets.token_hex(4), tratamiento, centro, franja),
                 )
             self.conn.execute(
-                "INSERT INTO hueco (fecha, hora, centro, cabina, clinica) VALUES (?, ?, ?, ?, ?)",
-                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA),
+                "INSERT INTO hueco (fecha, hora, centro, cabina, clinica, reservada) VALUES (?, ?, ?, ?, ?, ?)",
+                (siguiente_laborable(hoy).isoformat(), HORA_LIBRE, CENTRO_LIBRE, CABINA_LIBRE, CLINICA, QUIEN_CANCELA),
             )
+            ultimo = 0 if es_laborable(hoy) else -1
+            for nombre, dia, hora, tratamiento, permiso, situacion, respuesta in VISITAS:
+                self.conn.execute(
+                    "INSERT INTO visitas (nombre, hora, fecha, tratamiento, permiso, situacion, respuesta, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (nombre, hora, fecha(ultimo + dia), tratamiento, permiso, situacion, respuesta, secrets.token_hex(4)),
+                )
             # Lo que había antes de cada respuesta, para poder corregirla.
             self.antes_hueco: list[tuple[str, dict[int, str], int]] = []
+            self.antes_visita: dict[int, list[tuple]] = {}
+            self.clic_visita: tuple | None = None
+            self.visita_en = self.reloj() - SEGUNDOS_DOBLE_CLIC
             self.ultimo_envio: tuple | None = None
             self.ultimo_clic: tuple | None = None
             self.llamada_en = self.reloj()
@@ -269,7 +303,10 @@ class Demo:
         datos["siguiente"] = None if datos["reservada"] else next((p for p in personas if p["situacion"] == "espera" and p["permiso"] and not p["pega"]), None)
         datos["en_espera"] = any(p["situacion"] == "espera" and not p["pega"] for p in personas)
         datos["han_dicho_no"] = any(p["situacion"] == "no puede" for p in personas)
-        datos["corregible"] = self.antes_hueco[-1][0] if self.antes_hueco else ""
+        # Sin respuestas que deshacer, lo último que se puede corregir es la cancelación.
+        cancelada = not (datos["reservada"] or self.antes_hueco or datos["propuesta"] or datos["aceptada"])
+        datos["cancelada"] = QUIEN_CANCELA if cancelada else ""
+        datos["corregible"] = self.antes_hueco[-1][0] if self.antes_hueco else datos["cancelada"]
         return datos
 
     @staticmethod
@@ -293,8 +330,12 @@ class Demo:
             return True
 
     def corregir_respuesta(self) -> bool:
-        """Deshace la última respuesta del hueco: esa persona vuelve a estar por responder."""
+        """Deshace la última respuesta del hueco o, si no hay ninguna, la cancelación."""
         with self.cerrojo, self.conn:
+            if self.hueco()["cancelada"]:
+                self.conn.execute("UPDATE hueco SET reservada = ?", (QUIEN_CANCELA,))
+                self._cambiar_version()
+                return True
             if not self.antes_hueco:
                 return False
             _, situaciones, alterna = self.antes_hueco.pop()
@@ -380,3 +421,92 @@ class Demo:
                     # Los botones cambian de sitio con cada persona.
                     self.proponer(alterna=not self.hueco()["alterna"])
             return bool(cambio.rowcount)
+
+    # Cómo ha ido la visita
+
+    def visitas(self) -> list[dict]:
+        """Las visitas de los dos últimos días, por grupos: primero lo que no puede esperar y al final lo terminado."""
+        with self.cerrojo:
+            filas = [dict(f) for f in self.conn.execute("SELECT * FROM visitas ORDER BY id")]
+            corregibles = {n for n, antes in self.antes_visita.items() if antes}
+            personas = {f["visita"]: f for f in self.conn.execute("SELECT visita, permiso, situacion FROM personas WHERE visita IS NOT NULL")}
+        for fila in filas:
+            persona = personas.get(fila["id"])
+            fila["situacion_hueco"] = persona["situacion"] if persona else None
+            if persona:
+                fila["permiso"] = persona["permiso"]
+            fila["corregible"] = fila["id"] in corregibles and fila["situacion_hueco"] in (None, "espera")
+            fila["por_llamar"] = fila["respuesta"] in ("regular", "mal") and not fila["llamada"]
+            if not fila["permiso"]:
+                fila["grupo"] = "Sin permiso"
+            elif fila["situacion"] == "respondida":
+                # La invitación sale siempre y antes que nada, haya ido como haya ido.
+                fila["grupo"] = "Falta la invitación"
+            elif fila["por_llamar"]:
+                fila["grupo"] = "Llamar hoy"
+            else:
+                fila["grupo"] = {"por preguntar": "Por preguntar", "no vino": "No vino", "preguntada": "Esperan respuesta", "avisada": "Esperan respuesta"}.get(fila["situacion"])
+        orden = {grupo: n for n, grupo in enumerate(GRUPOS_VISITAS)}
+        return sorted(filas, key=lambda f: (orden.get(f["grupo"], len(orden)), f["id"]))
+
+    def visita(self, visita_id: int) -> dict | None:
+        return next((f for f in self.visitas() if f["id"] == visita_id), None)
+
+    def anotar_visita(self, accion: str, visita_id: int) -> bool:
+        """Aplica un paso si toca. «invitar» no mira la respuesta: vale igual para todas las personas."""
+        with self.cerrojo, self.conn:
+            fila = self.visita(visita_id)
+            if not fila:
+                return False
+            # Anotar una respuesta recibida o corregirla no requiere escribir a la persona.
+            if not fila["permiso"] and accion != "corregir" and accion not in RESPUESTAS_FALTA:
+                return False
+            antes = (fila["situacion"], fila["respuesta"], fila["llamada"])
+            if accion == "corregir":
+                if not fila["corregible"]:
+                    return False
+                nuevo = self.antes_visita[visita_id].pop()
+                if self.conn.execute("DELETE FROM personas WHERE visita = ?", (visita_id,)).rowcount:
+                    self._cambiar_version()
+            else:
+                if accion == "preguntar" and fila["situacion"] == "por preguntar":
+                    nuevo = ("preguntada", None, 0)
+                elif accion == "avisar" and fila["situacion"] == "no vino":
+                    nuevo = ("avisada", None, 0)
+                elif accion in RESPUESTAS_FALTA and fila["situacion"] == "avisada":
+                    nuevo = ("cerrada", accion, 0)
+                    if accion == "otra cita":
+                        # Se apunta la última en la lista de espera: no adelanta a nadie.
+                        self.conn.execute(
+                            "INSERT INTO personas (nombre, apuntada, permiso, version, tratamiento, centro, franja, visita) VALUES (?, ?, ?, ?, ?, '', '', ?)",
+                            (fila["nombre"], self.hoy().isoformat(), fila["permiso"], secrets.token_hex(4), fila["tratamiento"], visita_id),
+                        )
+                        self._cambiar_version()
+                elif accion in RESPUESTAS and fila["situacion"] == "preguntada":
+                    nuevo = ("respondida", accion, 0)
+                elif accion == "invitar" and fila["situacion"] == "respondida":
+                    nuevo = ("invitada", fila["respuesta"], 0)
+                elif accion == "llamada" and fila["grupo"] == "Llamar hoy":
+                    nuevo = ("invitada", fila["respuesta"], 1)
+                else:
+                    return False
+                self.antes_visita.setdefault(visita_id, []).append(antes)
+            # Al deshacer se conserva el permiso actual de Huecos, fuera del historial de respuestas.
+            self.conn.execute(
+                "UPDATE visitas SET situacion = ?, respuesta = ?, llamada = ?, permiso = ?, version = ? WHERE id = ?",
+                (*nuevo, fila["permiso"], secrets.token_hex(4), visita_id),
+            )
+            self.sin_cambios = False
+            return True
+
+    def pulsar_visita(self, accion: str, visita_id: int, version: str) -> bool:
+        """Aplica un clic de la pantalla. El segundo golpe de un doble clic y las páginas antiguas no guardan nada."""
+        clic = (accion, visita_id, version)
+        with self.cerrojo:
+            if self.reloj() - self.visita_en < SEGUNDOS_DOBLE_CLIC:
+                return clic == self.clic_visita
+            fila = self.visita(visita_id)
+            if not fila or fila["version"] != version or not self.anotar_visita(accion, visita_id):
+                return False
+            self.clic_visita, self.visita_en = clic, self.reloj()
+            return True

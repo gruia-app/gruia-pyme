@@ -20,14 +20,15 @@ import urllib.request
 
 from demo_clinica.__main__ import main
 from demo_clinica.estado import (
-    PRESUPUESTOS, SEGUNDOS_OTRA_LLAMADA, TEXTO_AVISO, Demo, es_laborable, mover_laborables, siguiente_laborable, viernes_santo,
+    PRESUPUESTOS, RESPUESTAS, SEGUNDOS_OTRA_LLAMADA, TEXTO_AVISO, TEXTO_INVITACION, VISITAS, Demo, es_laborable, mover_laborables, siguiente_laborable, viernes_santo,
 )
-from demo_clinica.pantallas import pantalla_hueco, pantalla_presupuestos, texto_aviso
+from demo_clinica.pantallas import pantalla_hueco, pantalla_presupuestos, pantalla_resenas, texto_aviso, texto_falta, texto_invitacion, texto_pregunta
 from demo_clinica.servidor import DIRECCION, IMAGENES_PERSONAJES, PERSONAJES, Servidor, Visitantes, crear_manejador, crear_servidor, rutas_estaticas
 
 HOY = date(2026, 12, 22)  # Martes. El 25 es festivo: los laborables siguientes son 23, 24, 28 y 29.
 ANDRES, CARMEN, MARTA, JAVIER, LUCIA, NURIA, ELENA, SERGIO = range(1, 9)
 ROSA, PABLO, INES, TOMAS, CLARA = range(1, 6)
+ALBA, LUIS, EVA, JULIA, PAULA, NOA, VICTOR = range(1, 8)
 OTROS_DIAS = (
     date(2026, 12, 18),  # viernes
     date(2026, 12, 19),  # sábado
@@ -466,9 +467,9 @@ class HuecoTests(unittest.TestCase):
 
     def test_corregir_una_respuesta(self) -> None:
         demo = nueva_demo()
+        demo.proponer()
         self.assertFalse(demo.pulsar("corregir", 0, demo.version))
         self.assertNotIn("Corregir", pantalla_hueco(demo))
-        demo.proponer()
         demo.responder(PABLO, acepta=False)
         demo.responder(INES, acepta=True)
         self.assertIn("Corregir lo de Inés&nbsp;M.", pantalla_hueco(demo))
@@ -624,6 +625,203 @@ class HuecoTests(unittest.TestCase):
         )
 
 
+class ResenasTests(unittest.TestCase):
+    def hasta_responder(self, respuesta: str) -> Demo:
+        demo = nueva_demo()
+        self.assertTrue(demo.anotar_visita("preguntar", ALBA))
+        self.assertTrue(demo.anotar_visita(respuesta, ALBA))
+        return demo
+
+    def test_la_invitacion_no_depende_de_la_respuesta(self) -> None:
+        hojas = set()
+        for respuesta in RESPUESTAS:
+            demo = self.hasta_responder(respuesta)
+            fila = demo.visita(ALBA)
+            self.assertEqual(fila["grupo"], "Falta la invitación")
+            pagina = pantalla_resenas(demo, ALBA)
+            self.assertEqual(titular(pagina), "Invita a Alba C.")
+            hoja = pagina[pagina.index("Invitación para Google"):pagina.index('name="accion" value="corregir"')]
+            hojas.add(re.sub(r'name="version" value="\w+"', "", hoja))
+            self.assertEqual(texto_invitacion(fila), TEXTO_INVITACION.format(nombre="Alba"))
+            self.assertTrue(demo.anotar_visita("invitar", ALBA))
+        self.assertEqual(len(hojas), 1)
+
+    def test_nadie_termina_sin_invitacion(self) -> None:
+        demo = self.hasta_responder("mal")
+        self.assertFalse(demo.anotar_visita("llamada", ALBA))
+        self.assertTrue(demo.anotar_visita("invitar", ALBA))
+        self.assertEqual(demo.visita(ALBA)["grupo"], "Llamar hoy")
+        self.assertTrue(demo.anotar_visita("llamada", ALBA))
+        self.assertIsNone(demo.visita(ALBA)["grupo"])
+
+    def test_solo_avisa_si_no_fue_bien(self) -> None:
+        for respuesta in RESPUESTAS:
+            self.assertEqual(self.hasta_responder(respuesta).visita(ALBA)["por_llamar"], respuesta in ("regular", "mal"))
+
+    def test_sin_permiso_no_se_escribe(self) -> None:
+        demo = nueva_demo()
+        self.assertEqual([v[4] for v in VISITAS].count(0), 1)
+        for accion in ("preguntar", "bien", "invitar", "llamada", "corregir"):
+            self.assertFalse(demo.anotar_visita(accion, JULIA))
+        pagina = pantalla_resenas(demo, JULIA)
+        self.assertEqual(titular(pagina), "No escribas a Julia N.")
+        self.assertNotIn("<blockquote>", pagina)
+        self.assertNotIn('name="accion"', pagina)
+
+    def test_ningun_paso_se_salta(self) -> None:
+        demo = nueva_demo()
+        for accion in ("bien", "mal", "invitar", "llamada", "corregir", "inventada"):
+            self.assertFalse(demo.anotar_visita(accion, ALBA))
+        self.assertFalse(demo.anotar_visita("preguntar", EVA))
+        self.assertFalse(demo.anotar_visita("preguntar", 99))
+
+    def test_corregir_vuelve_paso_a_paso(self) -> None:
+        demo = self.hasta_responder("mal")
+        self.assertTrue(demo.anotar_visita("corregir", ALBA))
+        self.assertEqual((demo.visita(ALBA)["situacion"], demo.visita(ALBA)["por_llamar"]), ("preguntada", False))
+        self.assertTrue(demo.anotar_visita("corregir", ALBA))
+        self.assertEqual(demo.visita(ALBA)["situacion"], "por preguntar")
+        self.assertFalse(demo.anotar_visita("corregir", ALBA))
+
+    def test_un_doble_clic_no_da_dos_pasos(self) -> None:
+        demo, reloj = demo_parada()
+        version = demo.visita(ALBA)["version"]
+        self.assertTrue(demo.pulsar_visita("preguntar", ALBA, version))
+        self.assertTrue(demo.pulsar_visita("preguntar", ALBA, version))
+        self.assertFalse(demo.pulsar_visita("bien", ALBA, demo.visita(ALBA)["version"]))
+        self.assertEqual(demo.visita(ALBA)["situacion"], "preguntada")
+        reloj.ahora += 1
+        self.assertFalse(demo.pulsar_visita("bien", ALBA, version))
+        self.assertTrue(demo.pulsar_visita("bien", ALBA, demo.visita(ALBA)["version"]))
+
+    def test_al_terminar_dice_que_no_queda_nadie(self) -> None:
+        demo = nueva_demo()
+        for visita in demo.visitas():
+            for accion in ("preguntar", "bien", "invitar", "avisar", "no quiere"):
+                demo.anotar_visita(accion, visita["id"])
+        self.assertEqual(titular(pantalla_resenas(demo)), "Has terminado con las visitas")
+
+    def test_a_quien_no_vino_se_le_ofrece_otra_hora_y_no_una_resena(self) -> None:
+        for respuesta, titulo in (("otra cita", "Ya está en la lista de espera"), ("no quiere", "ya está todo hecho"), ("sin respuesta", "ya está todo hecho")):
+            demo = nueva_demo()
+            self.assertEqual(titular(pantalla_resenas(demo, VICTOR)), "Escribe a Víctor L.")
+            for accion in ("preguntar", "bien", "invitar", respuesta):
+                self.assertFalse(demo.anotar_visita(accion, VICTOR))
+            self.assertTrue(demo.anotar_visita("avisar", VICTOR))
+            for accion in ("bien", "mal", "invitar"):
+                self.assertFalse(demo.anotar_visita(accion, VICTOR))
+            self.assertTrue(demo.anotar_visita(respuesta, VICTOR))
+            self.assertIsNone(demo.visita(VICTOR)["grupo"])
+            pagina = pantalla_resenas(demo, VICTOR)
+            self.assertIn(titulo, pagina)
+            self.assertNotIn("Google", pagina)
+            self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+            self.assertEqual(demo.visita(VICTOR)["situacion"], "avisada")
+
+    def test_corregir_y_repetir_la_respuesta_conserva_el_permiso_retirado(self) -> None:
+        demo = nueva_demo()
+        self.assertTrue(demo.anotar_visita("avisar", VICTOR))
+        self.assertTrue(demo.anotar_visita("otra cita", VICTOR))
+        persona = demo.hueco()["personas"][-1]
+        self.assertTrue(demo.guardar_permiso(persona["id"], False))
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+        self.assertFalse(demo.visita(VICTOR)["permiso"])
+        self.assertTrue(demo.anotar_visita("otra cita", VICTOR))
+        self.assertFalse(demo.hueco()["personas"][-1]["permiso"])
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+        self.assertEqual(demo.visita(VICTOR)["situacion"], "no vino")
+        self.assertFalse(demo.anotar_visita("avisar", VICTOR))
+        self.assertNotIn("<blockquote>", pantalla_resenas(demo, VICTOR))
+
+    def test_quien_quiere_otra_cita_entra_la_ultima_en_la_lista(self) -> None:
+        demo = nueva_demo()
+        demo.anotar_visita("avisar", VICTOR)
+        version = demo.version
+        demo.anotar_visita("otra cita", VICTOR)
+        self.assertNotEqual(demo.version, version)
+        personas = demo.hueco()["personas"]
+        self.assertEqual((len(personas), personas[-1]["nombre"]), (6, "Víctor L."))
+        self.assertEqual(demo.hueco()["siguiente"]["id"], PABLO)
+        demo.anotar_visita("corregir", VICTOR)
+        self.assertEqual(len(demo.hueco()["personas"]), 5)
+        demo.anotar_visita("otra cita", VICTOR)
+        demo.proponer()
+        for persona in (PABLO, INES):
+            demo.responder(persona, acepta=False)
+        self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
+        pagina = pantalla_resenas(demo, VICTOR)
+        self.assertIn("Ya tiene una hora propuesta", pagina)
+        self.assertNotIn("Se le propondrá", pagina)
+        # Con una hora ya propuesta, su respuesta no se deshace desde Reseñas.
+        self.assertFalse(demo.visita(VICTOR)["corregible"])
+        self.assertFalse(demo.anotar_visita("corregir", VICTOR))
+        demo.corregir_respuesta()
+        self.assertEqual(demo.hueco()["propuesta"]["id"], INES)
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+
+    def test_la_cancelacion_se_corrige_si_nadie_tiene_la_hora(self) -> None:
+        demo = nueva_demo()
+        self.assertIn("Corregir lo de Lía&nbsp;B.", pantalla_hueco(demo))
+        demo.proponer()
+        self.assertFalse(demo.corregir_respuesta())
+        demo.responder(PABLO, acepta=True)
+        # Primero se deshace la respuesta. Con la hora propuesta, la cancelación no se toca.
+        self.assertTrue(demo.corregir_respuesta())
+        self.assertFalse(demo.corregir_respuesta())
+        self.assertIsNone(demo.hueco()["reservada"])
+        demo = nueva_demo()
+        self.assertTrue(demo.corregir_respuesta())
+        self.assertEqual(titular(pantalla_hueco(demo)), "Lía B. cancela su cita")
+        self.assertFalse(demo.corregir_respuesta())
+        self.assertFalse(demo.proponer())
+        self.assertTrue(demo.cancelar())
+
+    def test_la_hora_solo_se_ofrece_a_quien_espera_ese_tratamiento(self) -> None:
+        demo = nueva_demo()
+        demo.conn.execute("UPDATE personas SET permiso = 1")
+        while demo.hueco()["propuesta"] or demo.proponer():
+            elegida = demo.hueco()["propuesta"]
+            self.assertEqual(elegida["tratamiento"], demo.hueco()["tratamiento"])
+            demo.responder(elegida["id"], acepta=False)
+
+    def test_los_textos_de_huecos_no_nombran_a_quien_no_sale(self) -> None:
+        demo = Demo(hoy=lambda: HOY)
+        self.addCleanup(demo.cerrar)
+        pagina = pantalla_hueco(demo)
+        self.assertNotIn("Ana ", pagina)
+        self.assertIn("Víctor&nbsp;L. pidió cita en la web y no vino.", pagina)
+        demo.anotar_visita("avisar", VICTOR)
+        self.assertNotIn("no vino", pantalla_hueco(demo))
+
+    def test_corregir_no_deja_la_hora_propuesta_a_dos_personas(self) -> None:
+        demo = nueva_demo()
+        demo.proponer()
+        for persona in (PABLO, INES):
+            demo.responder(persona, acepta=False)
+        demo.anotar_visita("avisar", VICTOR)
+        demo.anotar_visita("otra cita", VICTOR)
+        self.assertTrue(demo.proponer())
+        self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
+        self.assertTrue(demo.corregir_respuesta())
+        self.assertEqual([p["id"] for p in demo.hueco()["personas"] if p["situacion"] == "propuesta"], [INES])
+        self.assertEqual(demo.hueco()["personas"][-1]["situacion"], "espera")
+        self.assertTrue(demo.visita(VICTOR)["corregible"])
+
+    def test_salen_las_visitas_de_ayer_y_hoy(self) -> None:
+        self.assertEqual({v["fecha"] for v in nueva_demo().visitas()}, {"2026-12-21", "2026-12-22"})
+        self.assertIn("Visitas de ayer y de hoy.", pantalla_resenas(nueva_demo()))
+        domingo = Demo(hoy=lambda: date(2026, 12, 27))
+        self.assertEqual({v["fecha"] for v in domingo.visitas()}, {"2026-12-23", "2026-12-24"})
+        self.assertIn("Visitas del miércoles 23 y del jueves 24.", pantalla_resenas(domingo))
+
+    def test_los_textos_no_dicen_el_tratamiento(self) -> None:
+        for visita in nueva_demo().visitas():
+            for escrito in (texto_pregunta(visita, HOY), texto_falta(visita, HOY), texto_invitacion(visita)):
+                self.assertNotIn(visita["tratamiento"].lower(), escrito.lower())
+        self.assertIn("¿Qué tal te fue ayer?", texto_pregunta(nueva_demo().visita(ALBA), HOY))
+
+
 class SitioTests(unittest.TestCase):
     """Con «--sitio», cada visitante tiene sus datos y solo vale ese nombre."""
 
@@ -663,6 +861,13 @@ class SitioTests(unittest.TestCase):
         self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=una)[2]), "Queda libre la hora de las 11:30")
         self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie=otra)[2]), "Lía B. cancela su cita")
         self.assertEqual(titular(self.pedir("GET", "/hueco", Cookie="visita=inventada")[2]), "Lía B. cancela su cita")
+
+    def test_la_clave_de_la_visita_solo_va_en_la_cookie(self) -> None:
+        _, cabeceras, pagina = self.pedir("GET", "/hueco")
+        clave = re.search(r"visita=([^;]+)", cabeceras["Set-Cookie"])[1]
+        self.assertNotIn(clave, pagina)
+        self.assertNotIn("<script", pagina)
+        self.assertIn("HttpOnly", cabeceras["Set-Cookie"])
 
     def test_solo_vale_ese_nombre_y_no_se_indexa(self) -> None:
         self.assertEqual(self.pedir("GET", "/hueco")[1]["X-Robots-Tag"], "noindex, nofollow")
@@ -705,6 +910,7 @@ class PaginaTests(unittest.TestCase):
             pantalla_presupuestos(demo, anotar=CARMEN, mensaje="fecha", personajes=personajes),
             guardada,
             *(pantalla_hueco(d, personajes=personajes) for d in (demo, cubierto, nadie)),
+            *(pantalla_resenas(demo, ver, personajes=personajes) for ver in range(VICTOR + 1)),
         ]
 
     def test_sin_estilos_ni_programas_dentro_del_html(self) -> None:
@@ -772,7 +978,7 @@ class PaginaTests(unittest.TestCase):
     def test_escapa_los_textos(self) -> None:
         malo = '<script>alert("x")</script>'
         demo = nueva_demo()
-        for sql in ("UPDATE presupuestos SET nombre = ?", "UPDATE personas SET nombre = ?", "UPDATE hueco SET clinica = ?"):
+        for sql in ("UPDATE presupuestos SET nombre = ?", "UPDATE personas SET nombre = ?", "UPDATE hueco SET clinica = ?", "UPDATE visitas SET nombre = ?", "UPDATE visitas SET tratamiento = ?"):
             demo.conn.execute(sql, (malo,))
         demo.anotar_llamada(ANDRES, "sin respuesta")
         paginas = [pantalla_presupuestos(demo, ver, anotar, "guardada", ANDRES) for ver, anotar in ((0, 0), (0, 1), (ELENA, 0))]
@@ -781,6 +987,7 @@ class PaginaTests(unittest.TestCase):
         paginas.append(pantalla_hueco(demo))
         demo.responder(PABLO, acepta=True)
         paginas.append(pantalla_hueco(demo))
+        paginas += [pantalla_resenas(demo, ver, malo) for ver in range(VICTOR + 1)]
         for pagina in paginas:
             self.assertNotIn("<script", pagina)
             self.assertIn("&lt;script&gt;alert(&quot;x&quot;)", pagina)
@@ -953,6 +1160,26 @@ class RecorridoHttpTests(unittest.TestCase):
         self.assertNotIn("Hay una hora libre", pagina)
         self.assertIn("viene mañana", self.pulsar(inicio, "Proponer a Pablo&nbsp;S."))
         self.assertIn("cancela su cita", self.pulsar(pagina, "Empezar de nuevo"))
+        self.revisar_vistas()
+
+    def test_recorrido_de_resenas(self) -> None:
+        inicio = self.pedir("/resenas")
+        self.assertEqual(titular(inicio), "Pregunta a Alba C.")
+        pagina = self.pulsar(inicio, "Anotar pregunta")
+        self.assertEqual(self.direccion, f"/resenas?ver={ALBA}")
+        self.assertEqual(titular(pagina), "Falta que responda Alba C.")
+        self.assertIn("Ese clic no cuenta", self.pulsar(inicio, "Anotar pregunta"))
+        pagina = self.pulsar(pagina, "Mal")
+        self.assertEqual(titular(pagina), "Invita a Alba C.")
+        self.assertIn("El responsable debe llamar hoy", pagina)
+        self.assertIn("Una persona espera tu llamada.", pagina)
+        pagina = self.pulsar(pagina, "Anotar invitación")
+        self.assertEqual(titular(pagina), "Llama a Alba C.")
+        pagina = self.pulsar(pagina, "Anotar llamada")
+        self.assertEqual(titular(pagina), "Alba C., terminado")
+        self.assertEqual(titular(self.pulsar(pagina, "Corregir el último paso")), "Llama a Alba C.")
+        self.assertEqual(titular(self.pulsar(pagina, "Empezar de nuevo")), "Pregunta a Alba C.")
+        self.assertEqual(self.direccion, "/resenas?mensaje=reinicio")
         self.revisar_vistas()
 
     def test_dos_envios_a_la_vez_cuentan_como_uno(self) -> None:

@@ -14,7 +14,7 @@ from typing import Callable
 import urllib.parse
 
 from demo_clinica.estado import Demo
-from demo_clinica.pantallas import MENU, leer_fecha, pantalla_hueco, pantalla_presupuestos
+from demo_clinica.pantallas import MENU, leer_fecha, pantalla_hueco, pantalla_presupuestos, pantalla_resenas
 
 DIRECCION = "127.0.0.1"
 MAX_CUERPO = 8192
@@ -173,7 +173,7 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
                 return _entero(consulta.get(nombre, ""))
 
             if url.path == "/":
-                self._responder(303, destino="/presupuestos")
+                self._responder(303, destino="/hueco" if sitio else "/presupuestos")
             elif url.path == "/presupuestos":
                 pagina = pantalla_presupuestos(
                     self._demo(), numero("ver"), numero("anotar"), mensaje, numero("de"), numero("corregir"), consulta.get("fecha", ""), hay_personajes()
@@ -181,6 +181,8 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
                 self._responder(200, pagina)
             elif url.path == "/hueco":
                 self._responder(200, pantalla_hueco(self._demo(), mensaje, personajes=hay_personajes()))
+            elif url.path == "/resenas":
+                self._responder(200, pantalla_resenas(self._demo(), numero("ver"), mensaje, hay_personajes()))
             elif url.path in estaticos:
                 self._estatico(url.path)
             else:
@@ -195,7 +197,7 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
             def campo(nombre: str) -> str:
                 return campos.get(nombre, [""])[0]
 
-            if self.path not in ("/presupuestos/anotar", "/hueco", "/reiniciar"):
+            if self.path not in ("/presupuestos/anotar", "/hueco", "/resenas", "/reiniciar"):
                 self._no_existe()
                 return
             demo = self._demo()
@@ -208,6 +210,10 @@ def crear_manejador(demo: Demo, personajes: Path = PERSONAJES, sitio: str = "") 
                 ancla = f"#permiso-{persona}" if accion.endswith("-permiso") else ""
                 # Si el clic no cuenta, la pantalla va al mensaje que lo dice.
                 self._responder(303, destino=f"/hueco{ancla}" if hecho else "/hueco?mensaje=cambio#mensaje")
+            elif self.path == "/resenas":
+                persona = _entero(campo("persona"))
+                hecho = demo.pulsar_visita(campo("accion"), persona, campo("version"))
+                self._responder(303, destino=f"/resenas?ver={persona}" + ("" if hecho else "&mensaje=cambio#mensaje"))
             else:
                 demo.reiniciar()
                 volver = campo("volver") if campo("volver") in dict(MENU) else "/presupuestos"

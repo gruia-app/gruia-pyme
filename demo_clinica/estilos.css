@@ -1,5 +1,5 @@
-/* Dos pantallas de recepción hechas de papel.
-   Presupuestos gira alrededor de la hoja. Hueco gira alrededor del tablero.
+/* Tres pantallas de recepción hechas de papel.
+   Presupuestos y Reseñas giran alrededor de la hoja. Hueco gira alrededor del tablero.
    --u es la unidad del dibujo de 1440 px. */
 
 @font-face {
@@ -163,7 +163,7 @@ h1, h2, .cifra, .marca {
   flex: none;
   align-items: center;
   gap: calc(var(--u) * 26);
-  min-width: max(var(--u) * 522, 490px);
+  min-width: max(var(--u) * 548, 516px);
 }
 
 .marca {
@@ -1057,6 +1057,13 @@ picture.fondo img {
   letter-spacing: -0.02em;
 }
 
+/* Mientras no se anota la cancelación, es una cita más: sin luz */
+.reservada .agujero {
+  background: url("img/grano.webp") 0 0 / 300px, #c5adf2;
+  background-blend-mode: multiply;
+  box-shadow: inset 0 calc(var(--u) * 5) calc(var(--u) * 5) #3a180480;
+}
+
 .libre .agujero {
   animation: luz 1.2s 0.6s ease-in-out 2;
 }
@@ -1366,6 +1373,12 @@ picture.fondo img {
   clip-path: polygon(0 var(--pliegue), 100% 0, 100% 100%, 0 calc(100% - var(--pliegue)));
 }
 
+/* Con una persona más, las seis hojas caben con menos margen */
+.espera ol:has(li:nth-child(6)) {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+
 .libre .espera li {
   animation: acordeon 0.45s calc(0.25s + var(--n, 0) * 80ms) ease-out backwards;
 }
@@ -1512,6 +1525,67 @@ picture.fondo img {
 
 .espera li.turno span::before {
   border-color: var(--tinta);
+}
+
+/* ---------- Reseñas: la misma hoja, con el texto que se lee y un solo paso ---------- */
+.resenas .aviso {
+  padding-inline: calc(var(--u) * 38);
+}
+
+.resenas .aviso p {
+  color: var(--tinta2);
+}
+
+.resenas .aviso blockquote {
+  font-size: max(17px, var(--u) * 20);
+}
+
+/* «Respuesta» es más larga que los rótulos de Presupuestos */
+.resenas .pasos:not(.cuentas) li {
+  grid-template-columns: max(98px, var(--u) * 118) 1fr;
+}
+
+.resenas .resultados.tres {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.resenas .cara {
+  min-height: calc(var(--u) * 470);
+}
+
+.enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 26px;
+  margin-top: 8px;
+}
+
+.bloque form + form,
+.bloque .boton + form {
+  margin-top: 2px;
+}
+
+/* En ordenador no cabe otra línea: la hoja taparía el pie */
+@media (min-width: 1200px) {
+  .al-lado {
+    display: flex;
+    align-items: end;
+    gap: calc(var(--u) * 22);
+  }
+
+  .al-lado form:first-child {
+    flex: 1;
+  }
+
+  .al-lado .boton + form,
+  .al-lado form + form {
+    margin: 0;
+  }
+
+  .al-lado .enlace {
+    min-height: calc(var(--u) * 52);
+    white-space: nowrap;
+  }
 }
 
 /* ---------- Sin las imágenes de los personajes: objetos de papel ---------- */
@@ -1762,6 +1836,20 @@ picture.fondo img {
 @media (max-width: 1439px) {
   .cami .guardado {
     right: calc(var(--u) * -340);
+  }
+}
+
+@media (min-width: 1200px) {
+  .espera ol:has(li:nth-child(6)) li {
+    padding-left: calc(var(--u) * 10);
+  }
+
+  .espera ol:has(li:nth-child(6)) :is(small, span, .permiso) {
+    font-size: max(12px, var(--u) * 13.5);
+  }
+
+  .espera ol:has(li:nth-child(6)) .permiso em::before {
+    margin-right: 4px;
   }
 }
 
@@ -2092,6 +2180,18 @@ picture.fondo img {
 
   .lado .hechos .enlace {
     min-height: 44px;
+  }
+
+  .resenas .aviso {
+    padding-inline: 18px;
+  }
+
+  .resenas .cara {
+    min-height: 0;
+  }
+
+  .resenas .llamada .boton {
+    width: 100%;
   }
 
   /* Los objetos de papel, sin personajes */
