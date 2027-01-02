@@ -641,7 +641,7 @@ def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
         return f"""<div class="aviso"><p>{rotulo}</p><blockquote>«{_esc(texto)}»</blockquote></div>
 <div class="llamada">{formulario}<button class="boton" name="accion" value="{accion}">{boton}</button></form>{enlaces}</div>"""
 
-    if not visita["permiso"]:
+    if not visita["permiso"] and visita["situacion"] != "avisada":
         return f"""<div class="aviso"><p>Sin permiso no se le escribe. Puedes preguntarle en persona la próxima vez que venga.</p></div>
 <div class="llamada">{enlaces}</div>"""
     if visita["situacion"] == "no vino":
@@ -671,7 +671,13 @@ def _accion_visita(visita: dict, hoy: date, siguiente: dict | None) -> str:
         return f"""<div class="aviso"><p>Llama hoy y escucha. La reseña es suya: no le pidas que la cambie ni que la quite.</p></div>
 <div class="llamada">{formulario}<button class="boton" name="accion" value="llamada">Anotar llamada</button></form>{enlaces}</div>"""
     if visita["respuesta"] == "otra cita":
-        return f"""<div class="aviso"><p>Ya está en la lista de espera, la última. Se le propondrá una hora cuando le toque.</p></div>
+        detalle = {
+            "espera": "Ya está en la lista de espera, la última. Se le propondrá una hora cuando le toque.",
+            "propuesta": "Ya tiene una hora propuesta. Falta su respuesta.",
+            "acepta": "Ha aceptado la hora propuesta.",
+            "no puede": "No puede venir a la hora propuesta.",
+        }[visita["situacion_hueco"]]
+        return f"""<div class="aviso"><p>{detalle}</p></div>
 <div class="llamada"><a class="boton" href="/hueco">Ver la agenda</a>{enlaces}</div>"""
     cierre = "Con esta persona ya está todo hecho."
     return f"""<div class="aviso"><p>{cierre}</p></div>

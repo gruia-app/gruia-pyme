@@ -718,6 +718,22 @@ class ResenasTests(unittest.TestCase):
             self.assertTrue(demo.anotar_visita("corregir", VICTOR))
             self.assertEqual(demo.visita(VICTOR)["situacion"], "avisada")
 
+    def test_corregir_y_repetir_la_respuesta_conserva_el_permiso_retirado(self) -> None:
+        demo = nueva_demo()
+        self.assertTrue(demo.anotar_visita("avisar", VICTOR))
+        self.assertTrue(demo.anotar_visita("otra cita", VICTOR))
+        persona = demo.hueco()["personas"][-1]
+        self.assertTrue(demo.guardar_permiso(persona["id"], False))
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+        self.assertFalse(demo.visita(VICTOR)["permiso"])
+        self.assertTrue(demo.anotar_visita("otra cita", VICTOR))
+        self.assertFalse(demo.hueco()["personas"][-1]["permiso"])
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+        self.assertTrue(demo.anotar_visita("corregir", VICTOR))
+        self.assertEqual(demo.visita(VICTOR)["situacion"], "no vino")
+        self.assertFalse(demo.anotar_visita("avisar", VICTOR))
+        self.assertNotIn("<blockquote>", pantalla_resenas(demo, VICTOR))
+
     def test_quien_quiere_otra_cita_entra_la_ultima_en_la_lista(self) -> None:
         demo = nueva_demo()
         demo.anotar_visita("avisar", VICTOR)
@@ -734,6 +750,9 @@ class ResenasTests(unittest.TestCase):
         for persona in (PABLO, INES):
             demo.responder(persona, acepta=False)
         self.assertEqual(demo.hueco()["propuesta"]["nombre"], "Víctor L.")
+        pagina = pantalla_resenas(demo, VICTOR)
+        self.assertIn("Ya tiene una hora propuesta", pagina)
+        self.assertNotIn("Se le propondrá", pagina)
         # Con una hora ya propuesta, su respuesta no se deshace desde Reseñas.
         self.assertFalse(demo.visita(VICTOR)["corregible"])
         self.assertFalse(demo.anotar_visita("corregir", VICTOR))

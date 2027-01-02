@@ -429,10 +429,13 @@ class Demo:
         with self.cerrojo:
             filas = [dict(f) for f in self.conn.execute("SELECT * FROM visitas ORDER BY id")]
             corregibles = {n for n, antes in self.antes_visita.items() if antes}
-            # Si ya se le ha propuesto una hora, esa respuesta no se deshace desde aquí.
-            corregibles -= {f["visita"] for f in self.conn.execute("SELECT visita FROM personas WHERE visita AND situacion != 'espera'")}
+            personas = {f["visita"]: f for f in self.conn.execute("SELECT visita, permiso, situacion FROM personas WHERE visita IS NOT NULL")}
         for fila in filas:
-            fila["corregible"] = fila["id"] in corregibles
+            persona = personas.get(fila["id"])
+            fila["situacion_hueco"] = persona["situacion"] if persona else None
+            if persona:
+                fila["permiso"] = persona["permiso"]
+            fila["corregible"] = fila["id"] in corregibles and fila["situacion_hueco"] in (None, "espera")
             fila["por_llamar"] = fila["respuesta"] in ("regular", "mal") and not fila["llamada"]
             if not fila["permiso"]:
                 fila["grupo"] = "Sin permiso"
@@ -453,7 +456,10 @@ class Demo:
         """Aplica un paso si toca. «invitar» no mira la respuesta: vale igual para todas las personas."""
         with self.cerrojo, self.conn:
             fila = self.visita(visita_id)
-            if not fila or not fila["permiso"]:
+            if not fila:
+                return False
+            # Anotar una respuesta recibida o corregirla no requiere escribir a la persona.
+            if not fila["permiso"] and accion != "corregir" and accion not in RESPUESTAS_FALTA:
                 return False
             antes = (fila["situacion"], fila["respuesta"], fila["llamada"])
             if accion == "corregir":
@@ -472,8 +478,8 @@ class Demo:
                     if accion == "otra cita":
                         # Se apunta la última en la lista de espera: no adelanta a nadie.
                         self.conn.execute(
-                            "INSERT INTO personas (nombre, apuntada, permiso, version, tratamiento, centro, franja, visita) VALUES (?, ?, 1, ?, ?, '', '', ?)",
-                            (fila["nombre"], self.hoy().isoformat(), secrets.token_hex(4), fila["tratamiento"], visita_id),
+                            "INSERT INTO personas (nombre, apuntada, permiso, version, tratamiento, centro, franja, visita) VALUES (?, ?, ?, ?, ?, '', '', ?)",
+                            (fila["nombre"], self.hoy().isoformat(), fila["permiso"], secrets.token_hex(4), fila["tratamiento"], visita_id),
                         )
                         self._cambiar_version()
                 elif accion in RESPUESTAS and fila["situacion"] == "preguntada":
@@ -485,8 +491,10 @@ class Demo:
                 else:
                     return False
                 self.antes_visita.setdefault(visita_id, []).append(antes)
+            # Al deshacer se conserva el permiso actual de Huecos, fuera del historial de respuestas.
             self.conn.execute(
-                "UPDATE visitas SET situacion = ?, respuesta = ?, llamada = ?, version = ? WHERE id = ?", (*nuevo, secrets.token_hex(4), visita_id)
+                "UPDATE visitas SET situacion = ?, respuesta = ?, llamada = ?, permiso = ?, version = ? WHERE id = ?",
+                (*nuevo, fila["permiso"], secrets.token_hex(4), visita_id),
             )
             self.sin_cambios = False
             return True
