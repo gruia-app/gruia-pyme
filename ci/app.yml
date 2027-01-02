@@ -1,0 +1,36 @@
+app_key: gruia_pyme
+display_name: "GruIA Pyme"
+repo: https://github.com/gruia-app/gruia-pyme.git
+repo_owner: gruia-app
+default_branch: main
+
+stack:
+  type: [python]
+
+paths:
+  root: .
+
+commands:
+  install: []
+  lint: []
+  typecheck: []
+  test:
+    - python3 -m unittest discover -s tests -v
+    - python3 cli.py init
+    - python3 cli.py doctor
+  build: []
+  e2e: []
+
+ci:
+  heavy_tests:
+    enabled: true
+
+deploy:
+  type: none
+
+health: {}
+
+security:
+  trivy: true
+  severity: "HIGH,CRITICAL"
+  fail_on_vulnerability: true

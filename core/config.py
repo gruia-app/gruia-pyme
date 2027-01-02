@@ -52,6 +52,16 @@ def load_config(base_dir: Path | None = None, env_overrides: dict[str, str] | No
     if auth_mode not in ("local", "login"):
         auth_mode = "local"
 
+    default_session_secret = "gruia-pyme-local-secret"
+    public_session_secrets = {
+        "",
+        default_session_secret,
+        "cambia-esta-clave-local-antes-de-compartir",
+    }
+    session_secret = env.get("GRUIA_SESSION_SECRET", "").strip()
+    if auth_mode == "login" and session_secret in public_session_secrets:
+        raise ValueError("GRUIA_SESSION_SECRET debe ser un secreto propio en modo login.")
+
     return AppConfig(
         root_dir=root,
         db_path=db_path,
@@ -61,6 +71,6 @@ def load_config(base_dir: Path | None = None, env_overrides: dict[str, str] | No
         port=int(env.get("GRUIA_PORT", "8787")),
         auth_mode=auth_mode,
         company_name=env.get("GRUIA_COMPANY_NAME", "Mi Empresa").strip() or "Mi Empresa",
-        session_secret=env.get("GRUIA_SESSION_SECRET", "gruia-pyme-local-secret").strip() or "gruia-pyme-local-secret",
+        session_secret=session_secret or default_session_secret,
         show_help_banner=env.get("GRUIA_SHOW_HELP_BANNER", "1").strip() != "0",
     )

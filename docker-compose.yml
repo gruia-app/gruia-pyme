@@ -8,6 +8,7 @@ services:
       GRUIA_HOST: "0.0.0.0"
       GRUIA_PORT: "8787"
       GRUIA_AUTH_MODE: "${GRUIA_AUTH_MODE:-local}"
+      GRUIA_SESSION_SECRET: "${GRUIA_SESSION_SECRET:-}"
       GRUIA_COMPANY_NAME: "${GRUIA_COMPANY_NAME:-Mi Empresa}"
     volumes:
       - ./data:/app/data
